@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DevDeck — 界面原型 v2</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --border: #e5e7eb;
+    --text: #111827;
+    --muted: #6b7280;
+    --faint: #9ca3af;
+    --accent: #1d4ed8;
+    --accent-soft: #eef2ff;
+    --nav-bg: #f1f5f9;
+    --ok: #15803d;
+    --err: #b91c1c;
+    --term-bg: #0f172a;
+    --term-fg: #e2e8f0;
+    --code-bg: #f6f8fa;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px; color: var(--text); background: var(--bg);
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* ---------- header ---------- */
+  #header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 14px; border-bottom: 1px solid var(--border); background: #fff;
+    flex-shrink: 0;
+  }
+  .logo { font-weight: 700; font-size: 15px; white-space: nowrap; }
+  .logo .badge {
+    font-size: 10px; font-weight: 500; color: #b45309; background: #fef3c7;
+    padding: 1px 6px; border-radius: 999px; margin-left: 6px; vertical-align: 1px;
+  }
+  .ws-box {
+    flex: 0 1 400px; display: flex; gap: 6px; align-items: center;
+    border: 1px solid var(--border); border-radius: 6px; padding: 3px 4px 3px 10px;
+  }
+  .ws-box .path { flex: 1; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn {
+    border: 1px solid var(--border); background: #fff; border-radius: 6px;
+    padding: 4px 10px; font-size: 12px; cursor: pointer; color: var(--text);
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:hover { filter: brightness(.97); }
+  .hdr-right { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .chip {
+    border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
+    background: #fff; display: flex; align-items: center; gap: 6px; cursor: pointer;
+  }
+  .chip select { border: none; background: transparent; font-size: 12px; color: var(--text); outline: none; cursor: pointer; }
+  .icon-btn { cursor: pointer; color: var(--muted); padding: 4px; border-radius: 6px; }
+  .icon-btn:hover { background: var(--nav-bg); }
+
+  /* ---------- body ---------- */
+  #body { display: flex; flex: 1; overflow: hidden; }
+
+  /* nav rail */
+  #navrail {
+    width: 60px; background: var(--nav-bg); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0;
+    flex-shrink: 0; overflow-y: auto;
+  }
+  .nav-item {
+    width: 46px; padding: 7px 0 6px; border-radius: 8px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    color: var(--muted); font-size: 10.5px; border: 1px solid transparent;
+    flex-shrink: 0;
+  }
+  .nav-item svg { width: 17px; height: 17px; }
+  .nav-item:hover { background: #e2e8f0; }
+  .nav-item.active { background: #fff; color: var(--accent); border-color: var(--border); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  #navrail .spacer { flex: 1; }
+
+  /* panels */
+  #panels { flex: 1; display: flex; overflow: hidden; }
+  .panel { display: none; flex: 1; min-width: 0; overflow: hidden; }
+  .panel.show { display: flex; }
+
+  /* ---------- chat panel ---------- */
+  #panel-chat { flex-direction: row; }
+  .sessions {
+    width: 210px; border-right: 1px solid var(--border); padding: 10px 8px;
+    display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; overflow-y: auto;
+  }
+  .sessions .new-btn { width: 100%; }
+  .sess-item {
+    padding: 8px 26px 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12.5px;
+    color: var(--text); line-height: 1.5; position: relative;
+  }
+  .sess-item .time { font-size: 11px; color: var(--faint); }
+  .sess-item.active { background: var(--accent-soft); color: var(--accent); }
+  .sess-item.active .time { color: var(--accent); opacity: .7; }
+  .sess-item:hover:not(.active) { background: var(--nav-bg); }
+  .sess-del {
+    position: absolute; top: 6px; right: 6px; display: none; color: var(--faint);
+    font-size: 14px; line-height: 1; padding: 2px 5px; border-radius: 4px;
+  }
+  .sess-del:hover { color: var(--err); background: #fee2e2; }
+  .sess-item:hover .sess-del { display: block; }
+
+  .chat-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .chat-area { flex: 1; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .bubble-user {
+    align-self: flex-end; background: var(--accent-soft); border: 1px solid #c7d2fe;
+    border-radius: 10px; padding: 10px 14px; max-width: 640px; font-size: 13.5px;
+  }
+  .thinking { font-size: 12px; color: var(--faint); font-style: italic; padding: 2px 4px; }
+  .tool-card {
+    border: 1px solid #d0d7de; border-radius: 8px; max-width: 640px; background: #fff;
+    overflow: hidden;
+  }
+  .tool-card .tc-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: #fafbfc; border-bottom: 1px solid #eef0f2; font-size: 12.5px; }
+  .tool-card .tc-head .name { font-weight: 600; }
+  .tool-card .tc-head .status { font-size: 11px; padding: 1px 7px; border-radius: 999px; }
+  .status.run { background: #dbeafe; color: var(--accent); }
+  .status.done { background: #dcfce7; color: var(--ok); }
+  .tool-card pre { font-family: var(--mono); font-size: 11.5px; padding: 8px 10px; color: #374151; white-space: pre-wrap; word-break: break-all; }
+  .tool-card .tc-args { background: var(--code-bg); border-bottom: 1px solid #eef0f2; }
+  .msg-md { max-width: 640px; font-size: 13.5px; line-height: 1.65; }
+  .msg-md code { background: var(--code-bg); border: 1px solid #eef0f2; border-radius: 4px; padding: 1px 5px; font-family: var(--mono); font-size: 12px; }
+  .msg-md pre {
+    background: var(--code-bg); border: 1px solid #eef0f2; border-radius: 8px;
+    padding: 10px 12px; font-family: var(--mono); font-size: 12px; overflow-x: auto; margin: 6px 0;
+  }
+  .composer { border-top: 1px solid var(--border); padding: 10px 16px 8px; flex-shrink: 0; }
+  .composer .row { display: flex; gap: 10px; align-items: flex-end; }
+  .composer textarea {
+    flex: 1; border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
+    font-family: inherit; font-size: 13.5px; resize: none; outline: none; max-height: 140px;
+  }
+  .composer textarea:focus { border-color: var(--accent); }
+  .usage { font-size: 11px; color: var(--faint); margin-top: 6px; }
+
+  /* ---------- generic toolbar ---------- */
+  .panel-col { flex-direction: column; }
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    border-bottom: 1px solid var(--border); background: #fff; flex-shrink: 0;
+  }
+  .toolbar .url {
+    flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px;
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .icon-sm { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: var(--muted); border: 1px solid transparent; }
+  .icon-sm:hover { background: var(--nav-bg); }
+  .icon-sm svg { width: 14px; height: 14px; }
+
+  /* browser */
+  .browser-body { flex: 1; background: #eef1f5; overflow: auto; padding: 24px; }
+  .page-mock { width: 100%; max-width: 780px; margin: 0 auto; background: #fff; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,.07); padding: 28px 32px; }
+  .page-mock h2 { font-size: 19px; margin-bottom: 4px; }
+  .page-mock .sub { font-size: 12px; color: var(--faint); margin-bottom: 18px; }
+  .page-mock h4 { font-size: 14px; margin: 16px 0 8px; border-bottom: 1px solid #eef0f2; padding-bottom: 6px; }
+  .page-mock p { font-size: 13.5px; line-height: 1.7; color: #374151; }
+  .page-mock pre {
+    background: var(--code-bg); border: 1px solid #eef0f2; border-radius: 8px;
+    padding: 10px 12px; font-family: var(--mono); font-size: 12px; overflow-x: auto; margin: 8px 0;
+  }
+  .webview-hint {
+    position: fixed; bottom: 14px; right: 14px; background: rgba(15,23,42,.82); color: #cbd5e1;
+    font-size: 11px; padding: 5px 10px; border-radius: 6px; font-family: var(--mono);
+  }
+
+  /* ---------- terminal ---------- */
+  .term-body { flex: 1; background: var(--term-bg); color: var(--term-fg); font-family: var(--mono); font-size: 12.5px; padding: 12px 14px; overflow-y: auto; line-height: 1.6; }
+  .term-body .p { color: #7dd3fc; }
+  .term-body .c { color: #fbbf24; }
+  .term-body .ok { color: #4ade80; }
+  .term-body .err { color: #f87171; }
+  .term-body .dim { color: #64748b; }
+  .term-tabs { display: flex; gap: 2px; background: #1e293b; padding: 4px 6px 0; }
+  .term-tab { padding: 5px 12px; font-size: 11.5px; color: #94a3b8; border-radius: 6px 6px 0 0; cursor: pointer; }
+  .term-tab.active { background: var(--term-bg); color: var(--term-fg); }
+  .cursor { display: inline-block; width: 7px; height: 14px; background: #94a3b8; vertical-align: -2px; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ---------- ssh ---------- */
+  .split { display: flex; flex-direction: row; flex: 1; min-height: 0; }
+  .left-col {
+    width: 230px; border-right: 1px solid var(--border); padding: 12px 10px;
+    display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex-shrink: 0;
+  }
+  .col-title { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .5px; padding: 4px 8px 8px; }
+  .host-item { padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12.5px; line-height: 1.5; }
+  .host-item .sub { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+  .host-item.active { background: var(--accent-soft); color: var(--accent); }
+  .host-item.active .sub { color: var(--accent); opacity: .7; }
+  .host-item:hover:not(.active) { background: var(--nav-bg); }
+  .right-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .form-grid label { font-size: 11.5px; color: var(--muted); display: block; margin-bottom: 3px; }
+  .form-grid input, .form-grid select {
+    width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; outline: none;
+  }
+  .form-grid input:focus { border-color: var(--accent); }
+  .form-actions { display: flex; gap: 8px; align-items: center; padding: 0 16px 12px; }
+  .mini-term { margin: 0 16px 16px; border-radius: 8px; overflow: hidden; border: 1px solid #1e293b; }
+  .mini-term .term-body { max-height: 260px; }
+
+  /* ---------- database ---------- */
+  .conn-bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .conn-bar select, .conn-bar input {
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-size: 12px; outline: none;
+  }
+  .conn-bar .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .conn-bar .dot.on { background: #22c55e; }
+  .conn-bar .dot.off { background: #d1d5db; }
+  .conn-bar .lbl { font-size: 11.5px; color: var(--muted); }
+  .db-main { flex: 1; display: flex; min-height: 0; }
+  .schema-tree { width: 210px; border-right: 1px solid var(--border); overflow-y: auto; padding: 10px 8px; flex-shrink: 0; }
+  .tree-node { padding: 5px 10px; font-size: 12.5px; border-radius: 6px; cursor: pointer; font-family: var(--mono); color: #374151; }
+  .tree-node .ico { margin-right: 6px; }
+  .tree-node:hover { background: var(--nav-bg); }
+  .tree-node.child { padding-left: 28px; font-size: 12px; }
+  .tree-node.selected { background: var(--accent-soft); color: var(--accent); }
+  .db-work { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .sql-editor {
+    border: 1px solid var(--border); border-radius: 8px; margin: 12px 12px 8px; background: var(--code-bg);
+    font-family: var(--mono); font-size: 12.5px; padding: 12px 14px; color: #24292f; line-height: 1.7;
+  }
+  .sql-editor .kw { color: #0550ae; }
+  .sql-editor .str { color: #0a3069; }
+  .sql-editor .fn { color: #8250df; }
+  .result-wrap { flex: 1; margin: 0 12px 12px; border: 1px solid var(--border); border-radius: 8px; overflow: auto; }
+  table.grid { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  table.grid th { position: sticky; top: 0; background: #f6f8fa; border-bottom: 1px solid var(--border); text-align: left; padding: 7px 12px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  table.grid td { padding: 6px 12px; border-bottom: 1px solid #f1f3f5; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  table.grid tr:hover td { background: #f8fafc; }
+  .result-meta { font-size: 11px; color: var(--faint); padding: 6px 12px 0; }
+
+  /* ---------- redis ---------- */
+  .kv-main { flex: 1; display: flex; min-height: 0; }
+  .key-tree { width: 260px; border-right: 1px solid var(--border); overflow-y: auto; padding: 10px 8px; flex-shrink: 0; }
+  .key-node { display: flex; align-items: center; gap: 7px; padding: 6px 10px; font-size: 12.5px; border-radius: 6px; cursor: pointer; font-family: var(--mono); }
+  .key-node:hover { background: var(--nav-bg); }
+  .key-node.active { background: var(--accent-soft); color: var(--accent); }
+  .type-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; margin-left: auto; }
+  .type-string { background: #dbeafe; color: #1e40af; }
+  .type-hash { background: #fef3c7; color: #92400e; }
+  .type-list { background: #dcfce7; color: #166534; }
+  .kv-detail { flex: 1; padding: 16px; overflow-y: auto; min-width: 0; }
+  .kv-head { display: flex; gap: 12px; align-items: baseline; margin-bottom: 12px; flex-wrap: wrap; }
+  .kv-key { font-family: var(--mono); font-size: 15px; font-weight: 600; }
+  .kv-meta { font-size: 12px; color: var(--muted); }
+  .kv-table { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .kv-table table.grid td, .kv-table table.grid th { font-family: var(--mono); font-size: 12px; }
+
+  /* ---------- es ---------- */
+  .es-main { flex: 1; display: flex; min-height: 0; }
+  .idx-list { width: 230px; border-right: 1px solid var(--border); overflow-y: auto; padding: 10px 8px; flex-shrink: 0; }
+  .idx-item { padding: 7px 10px; font-size: 12.5px; border-radius: 6px; cursor: pointer; line-height: 1.5; }
+  .idx-item .sub { font-size: 11px; color: var(--faint); }
+  .idx-item.active { background: var(--accent-soft); color: var(--accent); }
+  .idx-item.active .sub { color: var(--accent); opacity: .7; }
+  .idx-item:hover:not(.active) { background: var(--nav-bg); }
+  .es-work { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .json-editor {
+    border: 1px solid var(--border); border-radius: 8px; margin: 12px 12px 8px; background: #0f172a; color: #e2e8f0;
+    font-family: var(--mono); font-size: 12px; padding: 12px 14px; line-height: 1.7; white-space: pre; overflow: auto; max-height: 180px;
+  }
+  .json-editor .k { color: #7dd3fc; }
+  .json-editor .s { color: #86efac; }
+  .json-editor .n { color: #fbbf24; }
+
+  /* ---------- project (IDE) ---------- */
+  .proj-split { display: flex; flex: 1; min-height: 0; }
+  .proj-tree { width: 250px; border-right: 1px solid var(--border); overflow-y: auto; padding: 10px 8px; flex-shrink: 0; font-family: var(--mono); }
+  .proj-tree .tree-node { padding: 4px 8px; font-size: 12px; border-radius: 6px; cursor: pointer; color: #374151; white-space: nowrap; }
+  .proj-tree .tree-node:hover { background: var(--nav-bg); }
+  .proj-tree .tree-node.folder { font-weight: 600; }
+  .proj-tree .tree-node.file.active { background: var(--accent-soft); color: var(--accent); }
+  .tree-children { border-left: 1px solid #eef0f2; margin-left: 12px; padding-left: 2px; }
+  .folder.closed .tree-children { display: none; }
+  .f-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 7px; vertical-align: 0; }
+  .f-dot.py { background: #3776ab; }
+  .f-dot.md { background: #9ca3af; }
+  .f-dot.toml { background: #15803d; }
+  .f-dot.html { background: #ea580c; }
+  .proj-editor { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #fff; }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); background: #fafbfc; overflow-x: auto; flex-shrink: 0; }
+  .tab { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 12.5px; font-family: var(--mono); color: var(--muted); border-right: 1px solid var(--border); cursor: pointer; white-space: nowrap; }
+  .tab.active { background: #fff; color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+  .tab-x { font-size: 11px; color: var(--faint); padding: 0 2px; }
+  .tab-x:hover { color: var(--err); }
+  .breadcrumb { padding: 6px 14px; font-size: 11.5px; color: var(--faint); font-family: var(--mono); border-bottom: 1px solid #f1f3f5; }
+  .code-area { flex: 1; display: flex; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.7; }
+  .line-nums { padding: 10px 10px 10px 14px; text-align: right; color: #c0c6cf; user-select: none; border-right: 1px solid #f1f3f5; background: #fafbfc; flex-shrink: 0; }
+  .code { flex: 1; padding: 10px 16px; margin: 0; color: #24292f; white-space: pre; }
+  .code .cmt { color: #6a737d; }
+  .code .kw { color: #0550ae; }
+  .code .str { color: #0a3069; }
+  .code .fn { color: #8250df; }
+  .editor-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 12.5px; }
+
+  /* ---------- mcp ---------- */
+  .mcp-split { display: flex; flex: 1; min-height: 0; }
+  .mcp-list { width: 280px; border-right: 1px solid var(--border); padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; flex-shrink: 0; }
+  .mcp-item { border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; cursor: pointer; }
+  .mcp-item.active { border-color: var(--accent); background: var(--accent-soft); }
+  .mcp-name { font-weight: 600; font-size: 13px; }
+  .mcp-sub { font-size: 11px; color: var(--faint); font-family: var(--mono); margin-top: 2px; word-break: break-all; }
+  .mcp-status { font-size: 11px; color: var(--muted); margin-top: 5px; display: flex; align-items: center; gap: 6px; }
+  .mcp-status .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .mcp-status .dot.on { background: #22c55e; }
+  .mcp-status .dot.err { background: #ef4444; }
+  .mcp-detail { flex: 1; padding: 14px 16px; overflow-y: auto; min-width: 0; }
+  .mcp-tools { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .ro-badge { font-size: 10px; background: #dcfce7; color: #166534; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
+  .mcp-log { border: 1px solid var(--border); border-radius: 8px; background: var(--term-bg); color: var(--term-fg); font-family: var(--mono); font-size: 11.5px; padding: 10px 12px; margin-top: 12px; line-height: 1.7; }
+  .mcp-log .ok { color: #4ade80; }
+  .mcp-log .dim { color: #64748b; }
+
+  /* ---------- docker ---------- */
+  .docker-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .docker-tabs { display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--border); background: #fff; flex-shrink: 0; }
+  .docker-tab { padding: 6px 14px; font-size: 12.5px; color: var(--muted); border-radius: 8px 8px 0 0; cursor: pointer; border: 1px solid transparent; border-bottom: none; }
+  .docker-tab.active { background: var(--accent-soft); color: var(--accent); }
+  .docker-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .ctn-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: #fff; display: flex; align-items: center; gap: 14px; cursor: pointer; }
+  .ctn-card.active { border-color: var(--accent); background: var(--accent-soft); }
+  .ctn-name { font-weight: 600; font-size: 13px; font-family: var(--mono); }
+  .ctn-img { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+  .ctn-status { font-size: 11px; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .ctn-ports { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .ctn-stats { font-size: 11px; color: var(--faint); margin-left: auto; text-align: right; font-family: var(--mono); white-space: nowrap; }
+  .mini-btn { border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; color: var(--text); }
+  .mini-btn.icon { display: inline-flex; align-items: center; padding: 3px 6px; color: var(--muted); }
+  .mini-btn.icon:hover { color: var(--text); }
+  .mini-btn:hover { background: var(--nav-bg); }
+  .docker-log { border: 1px solid #1e293b; border-radius: 8px; margin: 0 12px 12px; overflow: hidden; flex-shrink: 0; }
+  .docker-log .term-body { max-height: 170px; font-size: 11.5px; }
+  .img-table-wrap { flex: 1; margin: 12px; border: 1px solid var(--border); border-radius: 8px; overflow: auto; }
+  .status-up { color: var(--ok); }
+  .status-exit { color: var(--err); }
+
+  /* ---------- git (in project) ---------- */
+  .tree-tabs { display: flex; gap: 2px; padding: 4px 6px 0; border-bottom: 1px solid var(--border); background: #fafbfc; flex-shrink: 0; }
+  .tree-tab { flex: 1; text-align: center; padding: 5px 0 4px; font-size: 12px; border-radius: 6px 6px 0 0; cursor: pointer; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .tree-tab:hover { color: var(--text); }
+  .tree-tab.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 0 var(--accent) inset; }
+  .git-dot { background: #eef2ff; color: var(--accent); font-size: 10px; border-radius: 999px; padding: 0 6px; line-height: 15px; }
+  .tree-view { overflow-y: auto; }
+  .tree-view.closed { display: none; }
+  .git-toolbar { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); align-items: center; }
+  .branch-sel { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; font-size: 11.5px; font-family: var(--mono); background: #fff; }
+  .git-actions { display: flex; gap: 2px; }
+  .git-icon-btn { border: none; background: none; cursor: pointer; color: var(--muted); padding: 4px 5px; border-radius: 5px; display: flex; align-items: center; }
+  .git-icon-btn:hover { background: var(--nav-bg); color: var(--text); }
+  .git-group-title { font-size: 11px; color: var(--muted); font-weight: 600; padding: 8px 10px 4px; }
+  .git-item { display: flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 12px; border-radius: 6px; cursor: pointer; color: #374151; white-space: nowrap; overflow: hidden; margin: 0 4px; }
+  .git-item:hover { background: var(--nav-bg); }
+  .git-item.active { background: var(--accent-soft); color: var(--accent); }
+  .git-item .gflag { width: 14px; text-align: center; flex-shrink: 0; }
+  .git-path { color: var(--faint); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+  .git-view.flash { animation: gitflash 1.2s ease; }
+  @keyframes gitflash { 0%, 100% { background: #fff; } 30% { background: #dbeafe; } }
+  .gflag { font-weight: 700; font-size: 11px; }
+  .gflag.M { color: #1d4ed8; }
+  .gflag.A { color: #15803d; }
+  .gflag.Q { color: #9ca3af; }
+  .tree-node.file .gflag { margin-left: 6px; font-size: 10.5px; }
+  .diff-line { padding: 0 16px; white-space: pre; }
+  .diff-add { background: #e6ffec; color: #116329; }
+  .diff-del { background: #ffebe9; color: #82071e; }
+  .diff-hunk { background: #ddf4ff; color: #0550ae; }
+
+/* ---------- workbench drawers ---------- */
+  .tabs-wrap { display: flex; border-bottom: 1px solid var(--border); background: #fafbfc; flex-shrink: 0; }
+  .tabs-wrap .tabs { border-bottom: none; flex: 1; }
+  .tab-tools { display: flex; align-items: center; gap: 4px; padding: 0 8px; border-left: 1px solid var(--border); }
+  .tab-tool { font-size: 11.5px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; color: var(--muted); background: none; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+  .tab-tool:hover { background: #fff; }
+  .tab-tool.on { background: var(--accent-soft); color: var(--accent); border-color: #c7d2fe; }
+  .wb-chat { width: 430px; border-left: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; min-width: 0; background: #fff; }
+  .wb-chat.closed { display: none; }
+  .drawer-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--border); background: #fafbfc; font-size: 12px; flex-shrink: 0; }
+  .drawer-head .dh-title { font-weight: 600; }
+  .drawer-head select { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; background: #fff; max-width: 190px; }
+  .drawer-x { margin-left: auto; border: none; background: none; color: var(--faint); cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 4px; }
+  .drawer-x:hover { color: var(--err); background: #fee2e2; }
+  .wb-chat .chat-area { padding: 12px 14px; gap: 10px; }
+  .wb-chat .bubble-user { max-width: 100%; }
+  .wb-chat .tool-card { max-width: 100%; }
+  .wb-chat .msg-md { max-width: 100%; }
+  .wb-term { height: 235px; border-top: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; }
+  .wb-term.closed { display: none; }
+  .wb-term .term-body { flex: 1; min-height: 0; }
+  .wb-term .drawer-head { background: #1e293b; color: #e2e8f0; border-bottom: none; }
+  .wb-term .drawer-head select { background: #0f172a; color: #e2e8f0; border-color: #334155; }
+  .wb-term .drawer-x { color: #94a3b8; }
+  .wb-term .drawer-x:hover { color: #fff; background: #334155; }
+
+  .term-drag { height: 5px; background: #334155; cursor: ns-resize; flex-shrink: 0; border-top: 1px solid #0f172a; }
+  .term-drag:hover { background: var(--accent); }
+  .wb-chat .drawer-head select { flex: 1; min-width: 0; max-width: none; }
+  .chat-msg { position: relative; }
+  .chat-msg.user { align-self: flex-end; }
+  .msg-x { position: absolute; top: 6px; right: 6px; display: none; border: none; background: #fff; color: var(--faint); font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 4px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .msg-x:hover { color: var(--err); background: #fee2e2; }
+  .chat-msg:hover .msg-x { display: block; }
+  .chat-empty { font-size: 12px; color: var(--faint); padding: 24px 10px; text-align: center; border: 1px dashed var(--border); border-radius: 8px; }
+
+  /* ---------- env panel ---------- */
+  .env-body { flex: 1; overflow-y: auto; padding: 16px; }
+  .env-summary { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+  .env-summary .ok-t { color: var(--ok); }
+  .env-summary .old-t { color: #b45309; }
+  .env-summary .no-t { color: var(--faint); }
+  .env-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+  .env-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: #fff; display: flex; flex-direction: column; gap: 4px; }
+  .env-card.old { border-color: #fde68a; background: #fffbeb; }
+  .env-card.missing { opacity: .6; }
+  .env-head { display: flex; align-items: center; gap: 8px; }
+  .env-name { font-weight: 600; font-size: 13px; }
+  .env-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .env-dot.ok { background: #22c55e; }
+  .env-dot.old { background: #f59e0b; }
+  .env-dot.no { background: #d1d5db; }
+  .badge { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; line-height: 16px; }
+  .badge-ok { border: 1px solid #bbe7c8; color: var(--ok); }
+  .badge-old { border: 1px solid #f2dd9e; color: #b45309; }
+  .badge-no { border: 1px solid var(--border); color: var(--faint); }
+  .env-head .badge { margin-left: auto; }
+  .env-ver { font-family: var(--mono); font-size: 17px; font-weight: 600; }
+  .env-path { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+  .env-note { font-size: 11px; color: var(--muted); border-top: 1px dashed #eef0f2; padding-top: 6px; margin-top: 4px; }
+
+  /* ---------- skills ---------- */
+  .skills-body { flex: 1; overflow-y: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start; }
+  .skill-card { border: 1px solid var(--border); border-radius: 10px; padding: 13px 14px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+  .skill-head { display: flex; align-items: center; gap: 8px; }
+  .skill-name { font-weight: 600; font-family: var(--mono); font-size: 13.5px; }
+  .src-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--nav-bg); color: var(--muted); }
+  .src-tag.project { background: #fef3c7; color: #92400e; }
+  .src-tag.user { background: #dcfce7; color: #166534; }
+  .src-tag.plugin { background: #ede9fe; color: #5b21b6; }
+  .toggle { margin-left: auto; font-size: 10.5px; padding: 2px 8px; border-radius: 999px; cursor: pointer; }
+  .toggle.on { background: #dcfce7; color: var(--ok); }
+  .toggle.off { background: #f3f4f6; color: var(--faint); }
+  .skill-desc { font-size: 12.5px; color: #374151; line-height: 1.6; }
+  .skill-meta { font-size: 11px; color: var(--faint); font-family: var(--mono); word-break: break-all; }
+  .skills-foot { font-size: 11px; color: var(--faint); padding: 2px 16px 12px; }
+
+  /* ---------- usage ---------- */
+  .usage-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat-card { border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; background: #fff; }
+  .stat-card .sc-title { font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+  .stat-card .sc-num { font-size: 19px; font-weight: 700; font-family: var(--mono); }
+  .stat-card .sc-sub { font-size: 11px; color: var(--faint); margin-top: 6px; line-height: 1.6; }
+  .chart-card { border: 1px solid var(--border); border-radius: 10px; padding: 15px 17px; background: #fff; }
+  .chart-title { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+  .bars { display: flex; align-items: flex-end; gap: 14px; height: 150px; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+  .bar { width: 70%; max-width: 46px; border-radius: 4px 4px 0 0; display: flex; flex-direction: column-reverse; overflow: hidden; }
+  .bar .in { background: var(--accent); }
+  .bar .out { background: #93c5fd; }
+  .bar .day { font-size: 10.5px; color: var(--faint); }
+  .legend { display: flex; gap: 16px; font-size: 11px; color: var(--muted); margin-top: 10px; }
+  .legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .usg-table { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
+  .usg-note { font-size: 11px; color: var(--faint); }
+
+  /* ---------- status bar ---------- */
+  #statusbar {
+    display: flex; gap: 16px; align-items: center; padding: 4px 12px;
+    border-top: 1px solid var(--border); background: #f8fafc; font-size: 11px; color: var(--muted);
+    flex-shrink: 0;
+  }
+  #statusbar .ok-dot { color: var(--ok); }
+  #statusbar .right { margin-left: auto; display: flex; gap: 14px; }
+
+  .muted { color: var(--muted); }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- header -->
+  <div id="header">
+    <span class="logo">DevDeck<span class="badge">原型 v2</span></span>
+    <div class="ws-box">
+      <span class="path">/Users/zhuqilong/dev/codingagent</span>
+      <button class="btn">打开</button>
+    </div>
+    <div class="hdr-right">
+      <span>anthropic · claude-sonnet-4.5</span>
+      <div class="chip">
+        <span class="muted">权限</span>
+        <select><option>工作区可写</option><option>只读</option><option>全放行</option></select>
+      </div>
+      <span class="icon-btn" title="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </span>
+    </div>
+  </div>
+<div id="body">
+    <!-- nav rail -->
+<div id="navrail">
+      <div class="nav-item active" data-panel="workbench"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>工作台</div>
+      <div class="nav-item" data-panel="browser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>浏览器</div>
+      <div class="nav-item" data-panel="ssh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>SSH</div>
+      <div class="nav-item" data-panel="database"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>数据库</div>
+      <div class="nav-item" data-panel="redis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="4"/><path d="M2 12l6 3 6-3 6 3"/></svg>Redis</div>
+      <div class="nav-item" data-panel="es"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>ES</div>
+      <div class="nav-item" data-panel="docker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.3-.9.9-.9 1.5v6.4c0 .6.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-.9.9-1.5Z"/><path d="M10 21.9V14L2.1 9.1"/><path d="m10 14 11.9-6.9"/><path d="M14 19.8v-8.1"/><path d="M18 17.5V9.4"/></svg>Docker</div>
+      <div class="nav-item" data-panel="mcp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></svg>MCP</div>
+      <div class="nav-item" data-panel="skills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Skills</div>
+      <div class="nav-item" data-panel="env"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>环境</div>
+      <div class="nav-item" data-panel="usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>用量</div>
+    </div>
+
+    <!-- panels -->
+    <div id="panels">
+      <!-- ============ workbench ============ -->
+<div class="panel panel-col show" id="panel-workbench">
+        <div class="proj-split">
+          <div class="proj-tree">
+            <div class="col-title">项目 · codingagent</div>
+            <div class="tree-tabs">
+              <div class="tree-tab active" id="tt-files">文件</div>
+              <div class="tree-tab" id="tt-git">Git <span class="git-dot">4</span></div>
+            </div>
+            <div class="tree-view" id="tree-view">
+            <div class="tree-node folder" data-folder="src">▾ src
+              <div class="tree-children">
+                <div class="tree-node folder" data-folder="pkg">▾ codingagent
+                  <div class="tree-children">
+                    <div class="tree-node folder" data-folder="ui">▾ ui
+                      <div class="tree-children">
+                        <div class="tree-node file active" data-file="app.py"><span class="f-dot py"></span>app.py<span class="gflag M">M</span></div>
+                        <div class="tree-node file" data-file="widgets.py"><span class="f-dot py"></span>widgets.py<span class="gflag M">M</span></div>
+                      </div>
+                    </div>
+                    <div class="tree-node folder" data-folder="engine">▸ engine
+                      <div class="tree-children">
+                        <div class="tree-node file" data-file="loop.py"><span class="f-dot py"></span>loop.py</div>
+                        <div class="tree-node file" data-file="mcp_client.py"><span class="f-dot py"></span>mcp_client.py</div>
+                      </div>
+                    </div>
+                    <div class="tree-node folder" data-folder="tools">▸ tools
+                      <div class="tree-children">
+                        <div class="tree-node file" data-file="shell.py"><span class="f-dot py"></span>shell.py</div>
+                      </div>
+                    </div>
+                    <div class="tree-node file" data-file="models.py" style="margin-left:8px"><span class="f-dot py"></span>models.py</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="tree-node folder" data-folder="tests">▸ tests
+              <div class="tree-children">
+                <div class="tree-node file" data-file="test_engine_loop.py"><span class="f-dot py"></span>test_engine_loop.py</div>
+              </div>
+            </div>
+            <div class="tree-node file" data-file="README.md"><span class="f-dot md"></span>README.md</div>
+            <div class="tree-node file" data-file="pyproject.toml"><span class="f-dot toml"></span>pyproject.toml</div>
+            <div class="tree-node file" data-file="ui-prototype.html"><span class="f-dot html"></span>ui-prototype.html<span class="gflag A">A</span></div>
+            <div class="tree-node file" data-file="前端开发说明.md"><span class="f-dot md"></span>前端开发说明.md<span class="gflag Q">?</span></div>
+            </div>
+            <div class="tree-view closed" id="git-view">
+              <div class="git-toolbar">
+                <select class="branch-sel">
+                  <option>master*</option>
+                  <option>feature/settings-ui</option>
+                  <option>fix/session-ttl</option>
+                </select>
+                <div class="git-actions">
+                  <button class="git-icon-btn" title="拉取"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></button>
+                  <button class="git-icon-btn" title="提交"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg></button>
+                  <button class="git-icon-btn" title="推送"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21V9m0 0l-4 4m4-4l4 4"/><path d="M4 5V3a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/></svg></button>
+                </div>
+              </div>
+              <div class="git-group-title">已修改 (3)</div>
+              <div class="git-item" data-git="app.py"><span class="gflag M">M</span>app.py<span class="git-path">src/codingagent/ui/</span></div>
+              <div class="git-item" data-git="widgets.py"><span class="gflag M">M</span>widgets.py<span class="git-path">src/codingagent/ui/</span></div>
+              <div class="git-item" data-git="ui-prototype.html"><span class="gflag A">A</span>ui-prototype.html<span class="git-path">根目录</span></div>
+              <div class="git-group-title">未跟踪 (1)</div>
+              <div class="git-item" data-git="前端开发说明.md"><span class="gflag Q">?</span>前端开发说明.md<span class="git-path">根目录</span></div>
+            </div>
+          </div>
+          <div class="proj-editor">
+            <div class="tabs-wrap">
+              <div class="tabs" id="tabs">
+                <div class="tab active" data-file="app.py">app.py<span class="tab-x" title="关闭">✕</span></div>
+                <div class="tab" data-file="README.md">README.md<span class="tab-x" title="关闭">✕</span></div>
+              </div>
+              <div class="tab-tools">
+                <button class="tab-tool on" id="tb-chat" title="显示/收起聊天"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>聊天</button>
+                <button class="tab-tool" id="tb-term" title="显示/收起终端"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>终端</button>
+                <button class="tab-tool" id="tb-git" title="定位到 Git 变更区"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>变更</button>
+              </div>
+            </div>
+            <div class="breadcrumb" id="bc">src/codingagent/ui/app.py · 603 行 · 只读预览（编辑走 agent）</div>
+            <div class="code-area">
+              <div class="line-nums" id="line-nums">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20</div>
+              <pre class="code" id="code"><span class="cmt">"""Flet desktop shell."""</span>
+
+<span class="kw">from</span> __future__ <span class="kw">import</span> annotations
+
+<span class="kw">import</span> json
+<span class="kw">import</span> threading
+<span class="kw">import</span> time
+<span class="kw">from</span> typing <span class="kw">import</span> Any
+
+<span class="kw">import</span> flet <span class="kw">as</span> ft
+
+<span class="kw">from</span> codingagent.app.commands <span class="kw">import</span> CommandRegistry
+<span class="kw">from</span> codingagent.app.controller <span class="kw">import</span> AgentController
+<span class="kw">from</span> codingagent.engine.events <span class="kw">import</span> ApprovalSink, EventSink
+
+<span class="kw">class</span> <span class="fn">CodingAgentUI</span>(EventSink, ApprovalSink):
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, page: ft.Page, settings: Settings):
+        self.page = page
+        self.settings = settings
+        <span class="cmt"># TODO: flush 这块逻辑有点绕，改天理一下</span></pre>
+            </div>
+            
+          </div>
+          <div class="wb-chat" id="wb-chat">
+            <div class="drawer-head">
+              <span class="dh-title">聊天</span>
+              <select id="chat-sel">
+                <option>登录超时改一下</option>
+                <option>engine 循环卡死排查</option>
+                <option>README 补两张截图</option>
+                <option>flet webview 调研</option>
+                <option>昨晚的报错</option>
+                <option>端口占用排查</option>
+              </select>
+              <button class="mini-btn icon" id="chat-new" title="新建会话"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button class="mini-btn icon" id="chat-del-sess" title="删除会话"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+              <button class="mini-btn icon" id="chat-clear" title="清空记录"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></button>
+              <button class="drawer-x" id="wb-chat-x" title="收起聊天">✕</button>
+            </div>
+            <div class="chat-area" id="chat-area">
+              <div class="chat-msg user"><button class="msg-x" title="删除这条">✕</button>
+                <div class="bubble-user">登录 30 分钟就掉线，改长点</div>
+              </div>
+              <div class="chat-msg"><button class="msg-x" title="删除这条">✕</button>
+                <div class="thinking">先找超时定义在哪…</div>
+              </div>
+              <div class="chat-msg"><button class="msg-x" title="删除这条">✕</button>
+                <div class="tool-card">
+                  <div class="tc-head"><span class="name">Bash</span><span class="status run">执行中</span></div>
+                  <pre class="tc-args">grep -rn "TTL\|timeout" src/auth/ | head</pre>
+                </div>
+              </div>
+              <div class="chat-msg"><button class="msg-x" title="删除这条">✕</button>
+                <div class="tool-card">
+                  <div class="tc-head"><span class="name">Bash</span><span class="status done">完成</span></div>
+                  <pre class="tc-args">grep -rn "TTL\|timeout" src/auth/ | head
+src/auth/session.py:42   SESSION_TTL = 1800
+src/auth/session.py:88   self.expire_at = now + SESSION_TTL</pre>
+                </div>
+              </div>
+              <div class="chat-msg"><button class="msg-x" title="删除这条">✕</button>
+                <div class="msg-md">
+                  找到了，<code>session.py:42</code> 写死 1800 秒。两个改法：
+                  <pre>SESSION_TTL = int(os.getenv("SESSION_TTL", "7200"))</pre>
+                  或者顺手在 <code>middleware.py</code> 做滑动续期，有请求就顺延。两个都改，改动不大。
+                </div>
+              </div>
+            </div>
+            <div class="composer">
+              <div class="row">
+                <textarea rows="1" placeholder="输入消息，或输入 / 查看命令…"></textarea>
+                <button class="btn primary">发送</button>
+              </div>
+              <div class="usage">本轮 输入 8,423 · 输出 2,107 · 缓存读 31,905 · 2 个工具调用</div>
+            </div>
+          </div>
+        </div>
+        <div class="wb-term closed" id="wb-term">
+          <div class="term-drag" id="term-drag" title="拖动调整高度 · 双击恢复默认"></div>
+          <div class="drawer-head">
+            <span class="dh-title">终端</span>
+            <select>
+              <option>bash · 工作区目录</option>
+              <option>zsh</option>
+              <option>SSH · web-01</option>
+            </select>
+            <span class="muted" style="font-size:11px;margin-left:8px">/Users/zhuqilong/dev/codingagent</span>
+            <button class="drawer-x" id="wb-term-x" title="收起终端">✕</button>
+          </div>
+          <div class="term-tabs">
+            <div class="term-tab active">bash</div>
+            <div class="term-tab">zsh</div>
+            <div class="term-tab">+</div>
+          </div>
+          <div class="term-body">
+            <div><span class="dim">Last login: Thu Nov 20 13:52:04 on ttys001</span></div>
+            <div><span class="p">➜</span> <span class="c">codingagent</span> git status</div>
+            <div><span class="ok">  modified:</span> <span class="c">src/codingagent/ui/app.py</span></div>
+            <div>&nbsp;</div>
+            <div><span class="p">➜</span> <span class="c">codingagent</span> pytest tests/test_auth.py -q</div>
+            <div><span class="ok">3 passed</span> <span class="dim">in 4.7s</span></div>
+            <div>&nbsp;</div>
+            <div><span class="p">➜</span> <span class="c">codingagent</span> <span class="cursor"></span></div>
+          </div>
+        </div>
+      </div>
+      <!-- ============ browser ============ -->
+<div class="panel panel-col" id="panel-browser">
+        <div class="toolbar">
+          <span class="icon-sm" title="后退"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg></span>
+          <span class="icon-sm" title="前进"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></span>
+          <span class="icon-sm" title="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></span>
+          <div class="url">http://localhost:5173/</div>
+          <button class="btn">新标签页</button>
+          <span class="icon-sm" title="在系统浏览器打开"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></span>
+        </div>
+        <div class="browser-body">
+          <div class="page-mock">
+            <h2>devdeck</h2>
+            <div class="sub">桌面开发工作台：agent 聊天 + 浏览器 + 终端 + 数据面板。全部 Python / Flet。</div>
+            <h4>安装</h4>
+            <pre>python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"</pre>
+            <h4>运行</h4>
+            <pre>.venv/bin/devdeck --workspace /path/to/project</pre>
+            <p>首次启动会自动下载 Flet 桌面客户端。python.org 版的 Python 缺 CA 证书，启动时挂 certifi 的证书包，不用管。</p>
+            <h4>面板</h4>
+            <p>聊天 · 浏览器 · 终端 · SSH · 数据库 · Redis · ES · Skills · 用量。都摆在左侧导航，以后加新面板不用动壳。</p>
+          </div>
+          <div class="webview-hint">内置浏览器 · Flet WebView</div>
+        </div>
+      </div>
+      <!-- ============ ssh ============ -->
+<div class="panel panel-col" id="panel-ssh">
+        <div class="split">
+          <div class="left-col">
+            <div class="col-title">已保存主机</div>
+            <div class="host-item active">web-01（生产）<span class="sub"><br>root@10.20.1.11:22</span></div>
+            <div class="host-item">web-02（生产）<span class="sub"><br>root@10.20.1.12:22</span></div>
+            <div class="host-item">db-master<span class="sub"><br>deploy@10.20.3.5:22</span></div>
+            <div class="host-item">跳板机<span class="sub"><br>ops@bastion.corp:2222</span></div>
+            <div class="host-item">nas（家里）<span class="sub"><br>qilong@192.168.31.8:22</span></div>
+            <button class="btn" style="margin-top:8px;display:inline-flex;align-items:center;gap:5px"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>新增主机</button>
+          </div>
+          <div class="right-col">
+            <div class="form-grid">
+              <div><label>主机地址</label><input value="10.20.1.11"></div>
+              <div><label>端口</label><input value="22"></div>
+              <div><label>用户名</label><input value="root"></div>
+              <div><label>认证方式</label>
+                <select><option>SSH 密钥（~/.ssh/id_ed25519）</option><option>密码</option><option>Agent 转发</option></select>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn primary">连接</button>
+              <button class="btn">测试连通性</button>
+              <span class="muted" style="font-size:12px">上次连接：今天 13:20 · 延迟 12ms</span>
+            </div>
+            <div class="mini-term">
+              <div class="term-body" style="font-size:12px">
+                <div><span class="dim">Authenticated to 10.20.1.11.</span></div>
+                <div><span class="dim">Last failed login: Thu Nov 20 09:12:44 CST 2026 from 10.20.9.87</span></div>
+                <div><span class="p">root@web-01</span>:<span class="c">~</span># uptime</div>
+                <div><span class="ok"> 13:52:01 up 214 days,  1 user,  load average: 0.87, 0.62, 0.44</span></div>
+                <div><span class="p">root@web-01</span>:<span class="c">~</span># free -h | head -2</div>
+                <div><span class="ok">              total        used        free</span></div>
+                <div><span class="ok">Mem:           15Gi       11.2Gi       3.8Gi</span></div>
+                <div><span class="p">root@web-01</span>:<span class="c">~</span># <span class="cursor"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ============ database ============ -->
+<div class="panel panel-col" id="panel-database">
+        <div class="conn-bar">
+          <span class="dot on"></span>
+          <span class="lbl">已连接</span>
+          <select><option>MySQL 8.0</option><option>PostgreSQL</option><option>SQLite</option></select>
+          <input value="10.20.3.5:3306" style="width:150px">
+          <input value="user_center" style="width:110px">
+          <button class="btn">连接</button>
+          <span style="margin-left:auto" class="lbl">17 张表 · 延迟 3ms</span>
+        </div>
+        <div class="db-main">
+          <div class="schema-tree">
+            <div class="tree-node"><span class="ico">▸</span>user_center</div>
+            <div class="tree-node selected"><span class="ico">▾</span>表</div>
+            <div class="tree-node child selected">user_info</div>
+            <div class="tree-node child">user_login_log</div>
+            <div class="tree-node child">device_bind</div>
+            <div class="tree-node child">sms_code</div>
+            <div class="tree-node"><span class="ico">▸</span>视图</div>
+            <div class="tree-node"><span class="ico">▸</span>存储过程</div>
+          </div>
+          <div class="db-work">
+            <div class="sql-editor"><span class="kw">SELECT</span> user_id, user_name, phone, status <span class="kw">FROM</span> user_info <span class="kw">WHERE</span> status = 1 <span class="kw">ORDER BY</span> created_at <span class="kw">DESC LIMIT</span> 20;</div>
+            <div class="result-meta">20 行 · 37ms <span style="float:right">执行 (Cmd+Enter)</span></div>
+            <div class="result-wrap">
+              <table class="grid">
+                <tr><th>user_id</th><th>user_name</th><th>phone</th><th>status</th><th>created_at</th></tr>
+                <tr><td>10082</td><td>老张</td><td>138****2231</td><td>1</td><td>2026-08-02 10:11:22</td></tr>
+                <tr><td>10083</td><td>阿伟</td><td>139****7745</td><td>1</td><td>2026-08-05 14:03:47</td></tr>
+                <tr><td>10084</td><td>莉莉</td><td>136****0912</td><td>0</td><td>2026-08-11 09:22:01</td></tr>
+                <tr><td>10085</td><td>大刘</td><td>137****6628</td><td>1</td><td>2026-09-01 18:45:30</td></tr>
+                <tr><td>10086</td><td>小郭</td><td>135****4407</td><td>1</td><td>2026-09-14 08:07:19</td></tr>
+                <tr><td>10087</td><td>阿紫</td><td>138****9833</td><td>0</td><td>2026-10-03 16:28:52</td></tr>
+                <tr><td>10088</td><td>老周</td><td>139****1150</td><td>1</td><td>2026-10-21 11:36:08</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ============ redis ============ -->
+<div class="panel panel-col" id="panel-redis">
+        <div class="conn-bar">
+          <span class="dot on"></span>
+          <span class="lbl">已连接</span>
+          <input value="127.0.0.1:6379" style="width:140px">
+          <select><option>db0</option><option>db1</option></select>
+          <button class="btn">刷新</button>
+          <span style="margin-left:auto" class="lbl">86 keys · 内存 12.4M</span>
+        </div>
+        <div class="kv-main">
+          <div class="key-tree">
+            <div class="key-node active">user:10082:profile<span class="type-tag type-hash">hash</span></div>
+            <div class="key-node">user:10083:profile<span class="type-tag type-hash">hash</span></div>
+            <div class="key-node">login:token:9f3a…<span class="type-tag type-string">string</span></div>
+            <div class="key-node">sms:limit:138****2231<span class="type-tag type-string">string</span></div>
+            <div class="key-node">queue:order:retry<span class="type-tag type-list">list</span></div>
+            <div class="key-node">cache:hot:sku:3C2<span class="type-tag type-string">string</span></div>
+            <div class="key-node">lock:pay:order:773102<span class="type-tag type-string">string</span></div>
+          </div>
+          <div class="kv-detail">
+            <div class="kv-head">
+              <span class="kv-key">user:10082:profile</span>
+              <span class="kv-meta">类型 hash · TTL -1（永不过期）· 内存 2.1KB</span>
+            </div>
+            <div class="kv-table">
+              <table class="grid">
+                <tr><th>field</th><th>value</th></tr>
+                <tr><td>nickname</td><td>老张</td></tr>
+                <tr><td>avatar</td><td>https://cdn.xx.com/av/10082.png</td></tr>
+                <tr><td>vip_level</td><td>3</td></tr>
+                <tr><td>last_login</td><td>2026-11-20T13:51:07+08:00</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ============ es ============ -->
+<div class="panel panel-col" id="panel-es">
+        <div class="conn-bar">
+          <span class="dot on"></span>
+          <span class="lbl">已连接</span>
+          <input value="http://10.20.5.10:9200" style="width:170px">
+          <button class="btn">集群状态</button>
+          <span style="margin-left:auto" class="lbl">集群 yellow（有个副本没分上）· 12 索引</span>
+        </div>
+        <div class="es-main">
+          <div class="idx-list">
+            <div class="idx-item active">app-log-2026.11.20<span class="sub"><br>3,204,331 文档</span></div>
+            <div class="idx-item">app-log-2026.11.19<span class="sub"><br>2,118,002 文档</span></div>
+            <div class="idx-item">nginx-access-2026.11.20<span class="sub"><br>18,420,117 文档</span></div>
+            <div class="idx-item">host-metric-2026.11<span class="sub"><br>64,209 文档</span></div>
+          </div>
+          <div class="es-work">
+            <div class="json-editor">{
+  <span class="k">"query"</span>: { <span class="k">"bool"</span>: { <span class="k">"must"</span>: [ { <span class="k">"match"</span>: { <span class="k">"level"</span>: <span class="s">"ERROR"</span> } } ] } },
+  <span class="k">"size"</span>: <span class="n">20</span>
+}</div>
+            <div class="result-meta">20 命中 · 23ms <span style="float:right">执行查询</span></div>
+            <div class="result-wrap">
+              <table class="grid">
+                <tr><th>_id</th><th>_score</th><th>@timestamp</th><th>level</th><th>message</th></tr>
+                <tr><td>gK2x…</td><td>1.0</td><td>2026-11-20T13:52:11Z</td><td>ERROR</td><td>auth timeout: session expired (user 10082)</td></tr>
+                <tr><td>gK2y…</td><td>1.0</td><td>2026-11-20T13:50:02Z</td><td>ERROR</td><td>db pool exhausted, retry=3</td></tr>
+                <tr><td>gK2z…</td><td>1.0</td><td>2026-11-20T13:44:19Z</td><td>ERROR</td><td>upstream 502 /api/order/create</td></tr>
+                <tr><td>gK30…</td><td>1.0</td><td>2026-11-20T13:40:55Z</td><td>ERROR</td><td>redis conn refused 10.20.4.2:6379</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ============ docker ============ -->
+<div class="panel panel-col" id="panel-docker">
+        <div class="toolbar">
+          <select style="border:1px solid var(--border);border-radius:6px;padding:5px 9px;font-size:12px">
+            <option>本地 Docker Desktop</option>
+            <option>ssh · web-01 的 docker</option>
+          </select>
+          <button class="btn">刷新</button>
+          <span style="margin-left:auto" class="muted" style="font-size:12px">5 运行 · 1 退出 · 磁盘 42G/59G</span>
+        </div>
+        <div class="docker-body">
+          <div class="docker-tabs">
+            <div class="docker-tab active" id="dt-c">容器 (6)</div>
+            <div class="docker-tab" id="dt-i">镜像 (12)</div>
+          </div>
+          <div class="docker-list" id="docker-list">
+            <div class="ctn-card active" data-ctn="nginx">
+              <div><div class="ctn-name">nginx-gateway</div><div class="ctn-img">nginx:1.27</div></div>
+              <div class="ctn-status"><span class="dot on"></span><span class="status-up">Up 3 days</span></div>
+              <div class="ctn-ports">0.0.0.0:80-&gt;80 · 443-&gt;443</div>
+              <div class="ctn-stats">CPU 2% · 128M</div>
+              <div class="ctn-actions">
+                <button class="mini-btn">日志</button><button class="mini-btn">终端</button><button class="mini-btn">重启</button>
+              </div>
+            </div>
+            <div class="ctn-card" data-ctn="api1">
+              <div><div class="ctn-name">app-api-1</div><div class="ctn-img">codingagent/api:0.4</div></div>
+              <div class="ctn-status"><span class="dot on"></span><span class="status-up">Up 3 days</span></div>
+              <div class="ctn-ports">0.0.0.0:8001-&gt;8000</div>
+              <div class="ctn-stats">CPU 14% · 512M</div>
+              <div class="ctn-actions">
+                <button class="mini-btn">日志</button><button class="mini-btn">终端</button><button class="mini-btn">重启</button>
+              </div>
+            </div>
+            <div class="ctn-card" data-ctn="api2">
+              <div><div class="ctn-name">app-api-2</div><div class="ctn-img">codingagent/api:0.4</div></div>
+              <div class="ctn-status"><span class="dot on"></span><span class="status-up">Up 3 days</span></div>
+              <div class="ctn-ports">0.0.0.0:8002-&gt;8000</div>
+              <div class="ctn-stats">CPU 9% · 480M</div>
+              <div class="ctn-actions">
+                <button class="mini-btn">日志</button><button class="mini-btn">终端</button><button class="mini-btn">重启</button>
+              </div>
+            </div>
+            <div class="ctn-card" data-ctn="redis">
+              <div><div class="ctn-name">redis-cache</div><div class="ctn-img">redis:7-alpine</div></div>
+              <div class="ctn-status"><span class="dot on"></span><span class="status-up">Up 12 days</span></div>
+              <div class="ctn-ports">6379/tcp</div>
+              <div class="ctn-stats">CPU 1% · 64M</div>
+              <div class="ctn-actions">
+                <button class="mini-btn">日志</button><button class="mini-btn">终端</button><button class="mini-btn">重启</button>
+              </div>
+            </div>
+            <div class="ctn-card" data-ctn="es">
+              <div><div class="ctn-name">es-node-1</div><div class="ctn-img">elasticsearch:8.15.0</div></div>
+              <div class="ctn-status"><span class="dot on"></span><span class="status-up">Up 12 days</span></div>
+              <div class="ctn-ports">9200/tcp · 9300/tcp</div>
+              <div class="ctn-stats">CPU 31% · 2.1G</div>
+              <div class="ctn-actions">
+                <button class="mini-btn">日志</button><button class="mini-btn">终端</button><button class="mini-btn">重启</button>
+              </div>
+            </div>
+            <div class="ctn-card" data-ctn="mysql">
+              <div><div class="ctn-name">mysql-user</div><div class="ctn-img">mysql:8.0</div></div>
+              <div class="ctn-status"><span class="dot err"></span><span class="status-exit">Exited (137) · 2 days ago</span></div>
+              <div class="ctn-ports">—</div>
+              <div class="ctn-stats">—</div>
+              <div class="ctn-actions">
+                <button class="mini-btn">日志</button><button class="mini-btn">启动</button><button class="mini-btn">删除</button>
+              </div>
+            </div>
+          </div>
+          <div class="img-table-wrap" id="docker-images" style="display:none">
+            <table class="grid">
+              <tr><th>REPOSITORY</th><th>TAG</th><th>IMAGE ID</th><th>SIZE</th><th>CREATED</th></tr>
+              <tr><td>codingagent/api</td><td>0.4</td><td>7f3a9c2e</td><td>892M</td><td>5 days ago</td></tr>
+              <tr><td>nginx</td><td>1.27</td><td>3b8e1d0a</td><td>187M</td><td>3 weeks ago</td></tr>
+              <tr><td>redis</td><td>7-alpine</td><td>9c12f4b7</td><td>41M</td><td>2 months ago</td></tr>
+              <tr><td>mysql</td><td>8.0</td><td>5d77e9a1</td><td>621M</td><td>3 months ago</td></tr>
+              <tr><td>elasticsearch</td><td>8.15.0</td><td>e204b6f8</td><td>1.4G</td><td>4 months ago</td></tr>
+              <tr><td>portainer/portainer-ce</td><td>latest</td><td>aa91c3d5</td><td>287M</td><td>1 year ago</td></tr>
+              <tr><td style="color:#b45309">&lt;none&gt;</td><td style="color:#b45309">&lt;none&gt;</td><td colspan="3" style="color:#b45309">悬空镜像 12 · 2.3 GB</td></tr>
+            </table>
+          </div>
+          <div class="docker-log">
+            <div class="term-body" id="docker-log"></div>
+          </div>
+        </div>
+      </div>
+      <!-- ============ mcp ============ -->
+<div class="panel panel-col" id="panel-mcp">
+        <div class="toolbar">
+          <button class="btn primary">添加服务器</button>
+          <button class="btn">全部重连</button>
+          <span style="margin-left:auto" class="muted" style="font-size:12px">配置：~/.codingagent/mcp.json · &lt;工作区&gt;/.codingagent/mcp.json</span>
+        </div>
+        <div class="mcp-split">
+          <div class="mcp-list">
+            <div class="col-title">MCP 服务器</div>
+            <div class="mcp-item active" data-srv="filesystem">
+              <div class="mcp-name">filesystem</div>
+              <div class="mcp-sub">npx @modelcontextprotocol/server-filesystem</div>
+              <div class="mcp-status"><span class="dot on"></span>已连接 · 8 工具</div>
+            </div>
+            <div class="mcp-item" data-srv="playwright">
+              <div class="mcp-name">playwright</div>
+              <div class="mcp-sub">npx @playwright/mcp@latest</div>
+              <div class="mcp-status"><span class="dot on"></span>已连接 · 6 工具</div>
+            </div>
+            <div class="mcp-item" data-srv="browser-use">
+              <div class="mcp-name">browser-use</div>
+              <div class="mcp-sub">http://127.0.0.1:8000/mcp</div>
+              <div class="mcp-status"><span class="dot on"></span>已连接 · 5 工具</div>
+            </div>
+            <div class="mcp-item" data-srv="qdrant">
+              <div class="mcp-name">qdrant</div>
+              <div class="mcp-sub">uvx mcp-server-qdrant</div>
+              <div class="mcp-status"><span class="dot err"></span>启动失败</div>
+            </div>
+          </div>
+          <div class="mcp-detail" id="mcp-detail"></div>
+        </div>
+      </div>
+      <!-- ============ skills ============ -->
+<div class="panel panel-col" id="panel-skills">
+        <div class="toolbar">
+          <input placeholder="搜索技能…" style="border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:12px;width:220px">
+          <button class="btn">重新发现</button>
+          <span style="margin-left:auto" class="muted" style="font-size:12px">5 个技能 · 4 启用</span>
+        </div>
+        <div class="skills-body">
+          <div class="skill-card">
+            <div class="skill-head"><span class="skill-name">review</span><span class="src-tag project">项目</span><span class="toggle on">已启用</span></div>
+            <div class="skill-desc">提交前过一遍 diff，重点看路径和权限改动。</div>
+            <div class="skill-meta">触发：审查 / review · .codingagent/skills/review/SKILL.md</div>
+          </div>
+          <div class="skill-card">
+            <div class="skill-head"><span class="skill-name">commit-msg</span><span class="src-tag user">用户</span><span class="toggle on">已启用</span></div>
+            <div class="skill-desc">按 conventional commits 生成提交信息，中文描述，别整英文。</div>
+            <div class="skill-meta">触发：提交 / commit · ~/.codingagent/skills/commit-msg/SKILL.md</div>
+          </div>
+          <div class="skill-card">
+            <div class="skill-head"><span class="skill-name">doctor</span><span class="src-tag plugin">插件 demo</span><span class="toggle on">已启用</span></div>
+            <div class="skill-desc">诊断环境：python 版本、依赖完整性、配置有没有写错。</div>
+            <div class="skill-meta">触发：体检 / doctor · 插件 demo 的 skills 目录</div>
+          </div>
+          <div class="skill-card">
+            <div class="skill-head"><span class="skill-name">refactor-check</span><span class="src-tag user">用户</span><span class="toggle on">已启用</span></div>
+            <div class="skill-desc">重构前先提醒我看全局引用，别把还在用的东西删了。</div>
+            <div class="skill-meta">触发：重构 / refactor · ~/.codingagent/skills/refactor-check/SKILL.md</div>
+          </div>
+          <div class="skill-card" style="opacity:.75">
+            <div class="skill-head"><span class="skill-name">api-doc</span><span class="src-tag project">项目</span><span class="toggle off">已停用</span></div>
+            <div class="skill-desc">给新接口补文档模板。半成品，先关着，写完再开。</div>
+            <div class="skill-meta">触发：补文档 · .codingagent/skills/api-doc/SKILL.md</div>
+          </div>
+        </div>
+        <div class="skills-foot">技能目录：~/.codingagent/skills · &lt;工作区&gt;/.codingagent/skills · 已启用插件的 skills 目录</div>
+      </div>
+      <!-- ============ env ============ -->
+      <div class="panel panel-col" id="panel-env">
+        <div class="toolbar">
+          <span style="font-weight:600;font-size:13px">环境</span>
+          <span class="muted" id="env-time" style="font-size:12px">上次检测 13:55:02 · 用时 3.2s</span>
+          <span style="margin-left:auto"></span>
+          <button class="mini-btn" id="env-rescan">重新检测</button>
+        </div>
+        <div class="env-body">
+          <div class="env-summary"><span class="ok-t">9 正常</span> · <span class="old-t">1 过旧</span> · <span class="no-t">2 未安装</span></div>
+          <div class="env-grid">
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">Python</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">3.11.9</div>
+              <div class="env-path">/opt/homebrew/bin/python3</div>
+              <div class="env-note">项目 venv：3.12.4</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">Node</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">v22.11.0</div>
+              <div class="env-path">nvm（当前 shell）</div>
+              <div class="env-note">nvm default：v18.20.5</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">npm</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">10.9.0</div>
+              <div class="env-path">跟随 node</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">uv</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">0.5.2</div>
+              <div class="env-path">~/.local/bin/uv</div>
+            </div>
+            <div class="env-card old">
+              <div class="env-head"><span class="env-dot old"></span><span class="env-name">Java</span><span class="badge badge-old">过旧</span></div>
+              <div class="env-ver">1.8.0_402</div>
+              <div class="env-path">/Library/Java/JavaVirtualMachines/jdk1.8.0_402.jdk</div>
+              <div class="env-note">要求 ≥17，部分 MCP server 需 21</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">Go</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">1.23.4</div>
+              <div class="env-path">/usr/local/go/bin/go</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">Git</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">2.47.0</div>
+              <div class="env-path">/usr/bin/git</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">Docker</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">27.3.1</div>
+              <div class="env-path">Docker Desktop · 运行中</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">Docker Compose</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">v2.30.3</div>
+              <div class="env-path">docker 插件</div>
+            </div>
+            <div class="env-card">
+              <div class="env-head"><span class="env-dot ok"></span><span class="env-name">nginx</span><span class="badge badge-ok">正常</span></div>
+              <div class="env-ver">1.27.3</div>
+              <div class="env-path">brew services · 端口 8080</div>
+            </div>
+            <div class="env-card missing">
+              <div class="env-head"><span class="env-dot no"></span><span class="env-name">Redis</span><span class="badge badge-no">未安装</span></div>
+              <div class="env-ver">—</div>
+            </div>
+            <div class="env-card missing">
+              <div class="env-head"><span class="env-dot no"></span><span class="env-name">MySQL</span><span class="badge badge-no">未安装</span></div>
+              <div class="env-ver">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- ============ usage ============ -->
+<div class="panel panel-col" id="panel-usage">
+        <div class="usage-body">
+          <div class="stat-cards">
+            <div class="stat-card">
+              <div class="sc-title">今日</div>
+              <div class="sc-num">128,430</div>
+              <div class="sc-sub">输入 · 输出 41,208<br>缓存读 302,117</div>
+            </div>
+            <div class="stat-card">
+              <div class="sc-title">本周</div>
+              <div class="sc-num">812,092</div>
+              <div class="sc-sub">输入 · 输出 266,417<br>缓存读 1.9M</div>
+            </div>
+            <div class="stat-card">
+              <div class="sc-title">本月</div>
+              <div class="sc-num">3.4M</div>
+              <div class="sc-sub">输入 · 输出 1.1M<br>缓存读 8.2M</div>
+            </div>
+            <div class="stat-card">
+              <div class="sc-title">费用估算</div>
+              <div class="sc-num">¥7.4</div>
+              <div class="sc-sub">按 claude-sonnet 单价<br>缓存读按 0.1x 计</div>
+            </div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">近 7 天 token 消耗（输入 / 输出）</div>
+            <div class="bars">
+              <div class="bar-col"><div class="bar" title="输入 46k / 输出 15k"><div class="in" style="height:35px"></div><div class="out" style="height:12px"></div></div><div class="day">11-14</div></div>
+              <div class="bar-col"><div class="bar" title="输入 38k / 输出 12k"><div class="in" style="height:29px"></div><div class="out" style="height:9px"></div></div><div class="day">11-15</div></div>
+              <div class="bar-col"><div class="bar" title="输入 12k / 输出 4k"><div class="in" style="height:9px"></div><div class="out" style="height:3px"></div></div><div class="day">11-16</div></div>
+              <div class="bar-col"><div class="bar" title="输入 74k / 输出 23k"><div class="in" style="height:57px"></div><div class="out" style="height:18px"></div></div><div class="day">11-17</div></div>
+              <div class="bar-col"><div class="bar" title="输入 55k / 输出 19k"><div class="in" style="height:42px"></div><div class="out" style="height:15px"></div></div><div class="day">11-18</div></div>
+              <div class="bar-col"><div class="bar" title="输入 29k / 输出 9k"><div class="in" style="height:22px"></div><div class="out" style="height:7px"></div></div><div class="day">11-19</div></div>
+              <div class="bar-col"><div class="bar" title="输入 128k / 输出 41k"><div class="in" style="height:98px"></div><div class="out" style="height:32px"></div></div><div class="day">11-20</div></div>
+            </div>
+            <div class="legend">
+              <span><span class="sw" style="background:var(--accent)"></span>输入</span>
+              <span><span class="sw" style="background:#93c5fd"></span>输出</span>
+              <span class="usg-note" style="margin-left:auto">悬停柱子看具体数值</span>
+            </div>
+          </div>
+          <div class="usg-table">
+            <table class="grid">
+              <tr><th>会话</th><th>模型</th><th>输入</th><th>输出</th><th>缓存读</th><th>时间</th></tr>
+              <tr><td>登录超时改一下</td><td>claude-sonnet-4.5</td><td>8,423</td><td>2,107</td><td>31,905</td><td>今天 13:52</td></tr>
+              <tr><td>engine 循环卡死排查</td><td>claude-sonnet-4.5</td><td>45,018</td><td>12,334</td><td>128,771</td><td>今天 10:14</td></tr>
+              <tr><td>README 补两张截图</td><td>gpt-4.1</td><td>6,204</td><td>1,882</td><td>—</td><td>昨天 18:30</td></tr>
+              <tr><td>昨晚的报错看看</td><td>claude-sonnet-4.5</td><td>22,771</td><td>8,904</td><td>61,023</td><td>昨天 22:41</td></tr>
+              <tr><td>端口占用排查</td><td>claude-sonnet-4.5</td><td>11,062</td><td>4,210</td><td>27,414</td><td>11-18 16:07</td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div><!-- /panels -->
+  </div><!-- /body -->
+  <!-- status bar -->
+  <div id="statusbar">
+    <span class="ok-dot">●</span><span id="st-panel">工作台</span>
+    <span id="st-extra">codingagent · master*</span>
+    <span class="right"><span>git: master*</span><span>v0.4.0-dev</span></span>
+  </div>
+</div>
+<script>
+  const panels = ['workbench', 'browser', 'ssh', 'database', 'redis', 'es', 'docker', 'mcp', 'skills', 'env', 'usage'];
+  const meta = {
+    workbench:{ name: '工作台',      extra: 'codingagent · master*' },
+    browser: { name: '浏览器',      extra: 'WebView 控件 · 当前 1 个标签页' },
+    ssh:     { name: 'SSH',         extra: '主机 web-01 · 已连接' },
+    database:{ name: '数据库',      extra: 'MySQL 8.0 · user_center · 已连接' },
+    redis:   { name: 'Redis',       extra: '127.0.0.1:6379 db0 · 已连接' },
+    es:      { name: 'Elasticsearch', extra: 'http://10.20.5.10:9200 · 集群 yellow' },
+    docker:  { name: 'Docker',      extra: '本地 Docker Desktop · 5 运行 · 1 退出' },
+    mcp:     { name: 'MCP',         extra: '4 个服务器 · 3 已连接 · 19 工具' },
+    skills:  { name: 'Skills',      extra: '技能发现 · 5 个技能（4 启用）' },
+    env:     { name: '环境',        extra: '12 项 · 9 正常 · 1 过旧 · 2 未安装' },
+    usage:   { name: '用量',        extra: 'token 统计 · 按日 / 按会话' }
+  };
+  function showPanel(id) {
+    panels.forEach(p => {
+      document.getElementById('panel-' + p).classList.toggle('show', p === id);
+      document.querySelector('.nav-item[data-panel="' + p + '"]').classList.toggle('active', p === id);
+    });
+    document.getElementById('st-panel').textContent = meta[id].name;
+    document.getElementById('st-extra').textContent = meta[id].extra;
+  }
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', () => showPanel(el.dataset.panel));
+  });
+
+  // ---- 项目树 ----
+  document.querySelectorAll('#panel-workbench .folder').forEach(f => {
+    f.addEventListener('click', e => {
+      e.stopPropagation();
+      const elKids = Array.from(f.childNodes).filter(n => n.nodeType === 1);
+      const closed = f.classList.toggle('closed');
+      f.textContent = '';
+      f.appendChild(document.createTextNode((closed ? '▸ ' : '▾ ') + f.dataset.folder));
+      elKids.forEach(k => f.appendChild(k));
+    });
+  });
+
+  // ---- 文件内容（mock：真实文件名，内容示意） ----
+  const FILES = {
+    'app.py': {
+      path: 'src/codingagent/ui/app.py', info: '603 行 · 只读预览（编辑走 agent）',
+      html: '<span class="cmt">"""Flet desktop shell."""</span>\n\n<span class="kw">from</span> __future__ <span class="kw">import</span> annotations\n\n<span class="kw">import</span> json\n<span class="kw">import</span> threading\n<span class="kw">import</span> time\n<span class="kw">from</span> typing <span class="kw">import</span> Any\n\n<span class="kw">import</span> flet <span class="kw">as</span> ft\n\n<span class="kw">from</span> codingagent.app.commands <span class="kw">import</span> CommandRegistry\n<span class="kw">from</span> codingagent.app.controller <span class="kw">import</span> AgentController\n<span class="kw">from</span> codingagent.engine.events <span class="kw">import</span> ApprovalSink, EventSink\n\n<span class="kw">class</span> <span class="fn">CodingAgentUI</span>(EventSink, ApprovalSink):\n    <span class="kw">def</span> <span class="fn">__init__</span>(self, page: ft.Page, settings: Settings):\n        self.page = page\n        self.settings = settings\n        <span class="cmt"># TODO: flush 这块逻辑有点绕，改天理一下</span>'
+    },
+    'widgets.py': {
+      path: 'src/codingagent/ui/widgets.py', info: '99 行 · 只读预览（编辑走 agent）',
+      html: '<span class="kw">class</span> <span class="fn">ToolCard</span>:\n    <span class="cmt">"""One collapsible-ish card per tool call."""</span>\n\n    <span class="kw">def</span> <span class="fn">__init__</span>(self, call: ToolCall):\n        self.call = call\n        self.title = ft.Text(call.name, weight=ft.FontWeight.BOLD)\n        self.result = ft.Text(<span class="str">""</span>, font_family=<span class="str">"monospace"</span>)\n        self.body = ft.Column([self.arguments, self.result])\n        <span class="cmt"># 结果超 4000 字符截断，防止撑爆上下文</span>'
+    },
+    'loop.py': {
+      path: 'src/codingagent/engine/loop.py', info: '187 行 · 只读预览（编辑走 agent）',
+      html: '<span class="kw">def</span> <span class="fn">run_loop</span>(self, turns: int = 50) -> TurnSummary:\n    <span class="cmt">"""主循环：请求 -> 工具 -> 结果，直到模型停。"""</span>\n    <span class="kw">for</span> _ <span class="kw">in</span> range(turns):\n        resp = self.provider.chat(self.messages)\n        <span class="kw">for</span> block <span class="kw">in</span> resp.blocks:\n            <span class="kw">if</span> block.type == <span class="str">"tool_use"</span>:\n                result = self.dispatch(block)  <span class="cmt"># 失败重试一次</span>\n                self.messages.append(tool_result(block, result))\n                <span class="kw">continue</span>\n            <span class="cmt"># 中断：用户点了停止，把结果回传给模型</span>'
+    },
+    'mcp_client.py': {
+      path: 'src/codingagent/engine/mcp_client.py', info: '143 行 · 只读预览（编辑走 agent）',
+      html: '<span class="cmt"># stdio MCP 客户端：spawn 子进程 + JSON-RPC</span>\n<span class="cmt"># 工具注册成 mcp__&lt;server&gt;__&lt;tool&gt; 的形式</span>\n\n<span class="kw">class</span> <span class="fn">McpManager</span>:\n    <span class="kw">def</span> <span class="fn">start</span>(self):\n        <span class="cmt"># 超时 30s 起不来的记进 mcp_errors，不阻塞主流程</span>\n        ...'
+    },
+    'shell.py': {
+      path: 'src/codingagent/tools/shell.py', info: '96 行 · 只读预览（编辑走 agent）',
+      html: '<span class="cmt"># bash 工具：危险命令黑名单 + 路径作用域校验</span>\n<span class="kw">def</span> <span class="fn">run</span>(self, command: str):\n    check_dangerous(command)\n    <span class="cmt"># 输出截断 30K，防一次 cat 撑爆上下文</span>'
+    },
+    'models.py': {
+      path: 'src/codingagent/models.py', info: '61 行 · 只读预览（编辑走 agent）',
+      html: '<span class="kw">class</span> <span class="fn">Block</span>:\n    <span class="cmt">"""消息块：text / thinking / tool_use / tool_result"""</span>\n    type: str\n    text: str = <span class="str">""</span>'
+    },
+    'test_engine_loop.py': {
+      path: 'tests/test_engine_loop.py', info: '78 行 · 只读预览（编辑走 agent）',
+      html: '<span class="kw">def</span> <span class="fn">test_tool_result_paired</span>():\n    <span class="cmt"># tool_result 必须配得上 tool_use，丢了要报错</span>\n    ...'
+    },
+    'README.md': {
+      path: 'README.md', info: '86 行 · 只读预览（编辑走 agent）',
+      html: '<span class="cmt"># DevDeck</span>\n\n桌面开发工作台：agent 聊天 + 浏览器 + 终端 + 数据面板。全部 Python / Flet。\n\n<span class="cmt">## 运行</span>\n\n    python3 -m venv .venv\n    .venv/bin/pip install -e <span class="str">".[dev]"</span>\n    .venv/bin/devdeck --workspace /path/to/project'
+    },
+    'pyproject.toml': {
+      path: 'pyproject.toml', info: '23 行 · 只读预览（编辑走 agent）',
+      html: '[project]\nname = <span class="str">"codingagent"</span>  <span class="cmt"># 名字还没定，先用这个</span>\nrequires-python = <span class="str">">=3.11"</span>\ndependencies = [<span class="str">"flet"</span>, <span class="str">"anthropic"</span>, <span class="str">"openai"</span>]'
+    },
+    'ui-prototype.html': {
+      path: 'ui-prototype.html', info: '原型文件 · 只读预览（编辑走 agent）',
+      html: '<span class="cmt">&lt;!-- 就是你现在看到的这个原型，v5 --&gt;</span>\n&lt;div id=<span class="str">"navrail"</span>&gt;\n  &lt;div class=<span class="str">"nav-item"</span> data-panel=<span class="str">"project"</span>&gt;项目&lt;/div&gt;\n  ...'
+    },
+    '前端开发说明.md': {
+      path: '前端开发说明.md', info: '21 行 · 只读预览（编辑走 agent）',
+      html: '<span class="cmt"># 前端开发说明</span>\n\n前端（src/codingagent/ui/）由 AI Agent 负责，其他人不要干涉。\n后端（engine/tools/security/providers/app）不在此范围。'
+    }
+  };
+
+  let openFiles = ['app.py', 'README.md'];
+  let activeFile = 'app.py';
+  const tabsEl = document.getElementById('tabs');
+  const codeEl = document.getElementById('code');
+  const numsEl = document.getElementById('line-nums');
+  const bcEl = document.getElementById('bc');
+
+  function renderTabs() {
+    tabsEl.innerHTML = '';
+    openFiles.forEach(f => {
+      const t = document.createElement('div');
+      t.className = 'tab' + (f === activeFile ? ' active' : '');
+      t.dataset.file = f;
+      t.innerHTML = f + '<span class="tab-x" title="关闭">✕</span>';
+      tabsEl.appendChild(t);
+    });
+    tabsEl.querySelectorAll('.tab').forEach(t => {
+      t.addEventListener('click', () => { activeFile = t.dataset.file; renderTabs(); renderFile(); });
+    });
+    tabsEl.querySelectorAll('.tab-x').forEach(x => {
+      x.addEventListener('click', e => {
+        e.stopPropagation();
+        const f = x.parentElement.dataset.file;
+        openFiles = openFiles.filter(o => o !== f);
+        if (activeFile === f) activeFile = openFiles[0] || '';
+        renderTabs(); renderFile();
+      });
+    });
+  }
+
+  function renderFile() {
+    document.querySelectorAll('#panel-workbench .tree-node.file').forEach(n =>
+      n.classList.toggle('active', n.dataset.file === activeFile));
+    document.querySelectorAll('.git-item').forEach(g => g.classList.remove('active'));
+    if (!activeFile || !FILES[activeFile]) { codeEl.textContent = ''; numsEl.textContent = ''; bcEl.textContent = '未打开文件'; return; }
+    const f = FILES[activeFile];
+    codeEl.innerHTML = f.html;
+    const n = f.html.split('\n').length;
+    numsEl.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+    bcEl.textContent = f.path + ' · ' + f.info;
+  }
+
+  function openFile(name) {
+    if (!FILES[name]) return;
+    if (!openFiles.includes(name)) openFiles.push(name);
+    activeFile = name;
+    renderTabs(); renderFile();
+  }
+
+  document.querySelectorAll('#panel-workbench .tree-node.file').forEach(n => {
+    n.addEventListener('click', e => { e.stopPropagation(); openFile(n.dataset.file); });
+  });
+  renderTabs(); renderFile();
+
+  // ---- MCP ----
+  const MCP = {
+    filesystem: {
+      tools: [
+        ['read_file', '读取文件内容', 1], ['write_file', '写入文件', 0],
+        ['search_files', '按模式搜索文件', 1], ['list_directory', '列目录', 1],
+        ['get_file_info', '文件元信息', 1], ['move_file', '移动文件', 0],
+        ['delete_file', '删除文件', 0], ['make_directory', '创建目录', 0]
+      ],
+      log: ['[13:52:01] <span class="dim">tools/list -> 8 tools</span>', '[13:51:22] <span class="dim">tools/call read_file</span> <span class="ok">(ok, 0.3s)</span>']
+    },
+    playwright: {
+      tools: [
+        ['browser_navigate', '打开页面', 0], ['browser_click', '点击元素', 0],
+        ['browser_snapshot', '页面结构快照', 1], ['browser_fill', '填写表单', 0],
+        ['browser_screenshot', '截图', 1], ['browser_evaluate', '页面里执行 JS', 0]
+      ],
+      log: ['[13:50:47] <span class="dim">tools/call browser_snapshot</span> <span class="ok">(ok, 0.8s)</span>']
+    },
+    'browser-use': {
+      tools: [
+        ['navigate', '打开页面', 0], ['click', '点击', 0], ['take_snapshot', '快照', 1],
+        ['fill', '填写', 0], ['take_screenshot', '截图', 1]
+      ],
+      log: ['[13:48:12] <span class="dim">tools/list -> 5 tools</span>']
+    },
+    qdrant: {
+      tools: [],
+      error: 'qdrant 起不来：端口 6333 被占。',
+      log: ['[13:31:04] <span class="dim">spawn: uvx mcp-server-qdrant</span>', '[13:31:05] <span class="ok">stderr: listen tcp :6333: bind: address already in use</span>', '[13:31:35] <span class="dim">startup timeout (30s)，已记入 mcp_errors</span>']
+    }
+  };
+
+  function renderMcp(srv) {
+    const d = document.getElementById('mcp-detail');
+    const m = MCP[srv];
+    if (m.error) {
+      d.innerHTML = '<div class="skill-card" style="border-color:#fecaca;background:#fff5f5"><div class="skill-head"><span class="skill-name" style="color:var(--err)">启动失败</span></div><div class="skill-desc">' + m.error + '</div></div>' +
+        '<div class="mcp-log">' + m.log.join('\n') + '</div>';
+    } else {
+      const rows = m.tools.map(t =>
+        '<tr><td>' + t[0] + '</td><td>' + t[1] + (t[2] ? '<span class="ro-badge">只读</span>' : '') + '</td></tr>').join('');
+      d.innerHTML = '<div class="mcp-tools"><table class="grid"><tr><th style="width:200px">工具</th><th>说明</th></tr>' + rows + '</table></div>' +
+        '<p class="usg-note" style="margin-top:8px">「只读」工具自动放行，其余需确认。</p>' +
+        '<div class="mcp-log">' + m.log.join('\n') + '</div>';
+    }
+  }
+
+  document.querySelectorAll('.mcp-item').forEach(el => {
+    el.addEventListener('click', () => {
+      document.querySelectorAll('.mcp-item').forEach(x => x.classList.remove('active'));
+      el.classList.add('active');
+      renderMcp(el.dataset.srv);
+    });
+  });
+  renderMcp('filesystem');
+
+  // ---- git 变更（项目面板底部） ----
+  const DIFFS = {
+    'app.py': {
+      path: 'src/codingagent/ui/app.py',
+      html: '<div class="diff-line diff-hunk">@@ -26,7 +26,7 @@</div>\n' +
+            '<div class="diff-line diff-del">-FLUSH_INTERVAL = 0.06</div>\n' +
+            '<div class="diff-line diff-add">+FLUSH_INTERVAL = 0.04  <span class="cmt"># 刷新更跟手一点</span></div>'
+    },
+    'widgets.py': {
+      path: 'src/codingagent/ui/widgets.py',
+      html: '<div class="diff-line diff-hunk">@@ -3,7 +3,7 @@</div>\n' +
+            '<div class="diff-line diff-del">-USER_BG = <span class="str">"#eef2ff"</span></div>\n' +
+            '<div class="diff-line diff-add">+USER_BG = <span class="str">"#f0f4ff"</span>  <span class="cmt"># 稍微淡一点</span></div>'
+    },
+    'ui-prototype.html': {
+      path: 'ui-prototype.html（新文件）',
+      html: '<div class="diff-line diff-hunk">@@ -0,0 +1,640 @@</div>\n' +
+            '<div class="diff-line diff-add">+&lt;!DOCTYPE html&gt;</div>\n' +
+            '<div class="diff-line diff-add">+&lt;title&gt;DevDeck — 界面原型 v4&lt;/title&gt;</div>\n' +
+            '<div class="diff-line diff-add">+...（新增 Docker 面板 + 项目面板里的 Git 变更区）</div>'
+    },
+    '前端开发说明.md': {
+      path: '前端开发说明.md（未跟踪）',
+      html: '<div class="diff-line diff-hunk">@@ -0,0 +1,21 @@</div>\n' +
+            '<div class="diff-line diff-add">+# 前端开发说明</div>\n' +
+            '<div class="diff-line diff-add">+</div>\n' +
+            '<div class="diff-line diff-add">+前端（src/codingagent/ui/）由 AI Agent 负责，其他人不要干涉。</div>'
+    }
+  };
+
+  document.querySelectorAll('.git-item').forEach(g => {
+    g.addEventListener('click', () => {
+      document.querySelectorAll('.git-item').forEach(x => x.classList.remove('active'));
+      g.classList.add('active');
+      const d = DIFFS[g.dataset.git];
+      codeEl.innerHTML = d.html;
+      numsEl.textContent = '';
+      document.querySelectorAll('#panel-workbench .tree-node.file').forEach(n => n.classList.remove('active'));
+      bcEl.innerHTML = 'diff: ' + d.path + '（工作区 vs HEAD） <button class="mini-btn" id="exit-diff">退出 diff</button>';
+      document.getElementById('exit-diff').addEventListener('click', renderFile);
+    });
+  });
+
+  // ---- 工作台抽屉 ----
+  const drawers = {
+    chat: { el: document.getElementById('wb-chat'), btn: document.getElementById('tb-chat') },
+    term: { el: document.getElementById('wb-term'), btn: document.getElementById('tb-term') }
+  };
+  function setDrawer(name, open) {
+    const d = drawers[name];
+    d.el.classList.toggle('closed', !open);
+    d.btn.classList.toggle('on', open);
+  }
+  document.getElementById('tb-chat').addEventListener('click', () =>
+    setDrawer('chat', drawers.chat.el.classList.contains('closed')));
+  document.getElementById('tb-term').addEventListener('click', () =>
+    setDrawer('term', drawers.term.el.classList.contains('closed')));
+  document.getElementById('wb-chat-x').addEventListener('click', () => setDrawer('chat', false));
+  document.getElementById('wb-term-x').addEventListener('click', () => setDrawer('term', false));
+
+  // ---- 终端拖拽调高 ----
+  const wbTerm = document.getElementById('wb-term');
+  const termDrag = document.getElementById('term-drag');
+  termDrag.addEventListener('mousedown', e => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = wbTerm.offsetHeight;
+    const move = ev => {
+      const maxH = Math.round(window.innerHeight * 0.75);
+      wbTerm.style.height = Math.min(maxH, Math.max(120, startH + (startY - ev.clientY))) + 'px';
+    };
+    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
+  termDrag.addEventListener('dblclick', () => { wbTerm.style.height = ''; });
+
+  // ---- 聊天记录删除 ----
+  const chatArea = document.getElementById('chat-area');
+  const chatSel = document.getElementById('chat-sel');
+  function emptyChat(text) {
+    chatArea.querySelectorAll('.chat-msg').forEach(m => m.remove());
+    if (!chatArea.querySelector('.chat-empty')) {
+      const e = document.createElement('div');
+      e.className = 'chat-empty';
+      e.textContent = text;
+      chatArea.appendChild(e);
+    }
+  }
+  chatArea.addEventListener('click', e => {
+    const x = e.target.closest('.msg-x');
+    if (x) x.closest('.chat-msg').remove();
+  });
+  document.getElementById('chat-clear').addEventListener('click', () => emptyChat('暂无消息'));
+  document.getElementById('chat-del-sess').addEventListener('click', () => {
+    if (chatSel.options.length === 0) return;
+    chatSel.options[chatSel.selectedIndex].remove();
+    if (chatSel.options.length === 0) {
+      chatSel.disabled = true;
+      emptyChat('暂无会话');
+    } else {
+      emptyChat('「' + chatSel.options[chatSel.selectedIndex].text + '」暂无记录');
+    }
+  });
+
+  // ---- git 定位 ----
+  document.getElementById('tb-git').addEventListener('click', () => {
+    setTreeTab('git');
+    const gv = document.getElementById('git-view');
+    gv.classList.remove('flash');
+    void gv.offsetWidth;
+    gv.classList.add('flash');
+  });
+
+  // ---- 项目树 tab 切换 ----
+  function setTreeTab(which) {
+    document.getElementById('tt-files').classList.toggle('active', which === 'files');
+    document.getElementById('tt-git').classList.toggle('active', which === 'git');
+    document.getElementById('tree-view').classList.toggle('closed', which !== 'files');
+    document.getElementById('git-view').classList.toggle('closed', which !== 'git');
+  }
+  document.getElementById('tt-files').addEventListener('click', () => setTreeTab('files'));
+  document.getElementById('tt-git').addEventListener('click', () => setTreeTab('git'));
+
+  // ---- 环境检测 ----
+  const rescanBtn = document.getElementById('env-rescan');
+  const envTime = document.getElementById('env-time');
+  rescanBtn.addEventListener('click', () => {
+    if (rescanBtn.dataset.busy) return;
+    rescanBtn.dataset.busy = '1';
+    rescanBtn.textContent = '检测中…';
+    setTimeout(() => {
+      const now = new Date();
+      const p = n => String(n).padStart(2, '0');
+      envTime.textContent = '上次检测 ' + p(now.getHours()) + ':' + p(now.getMinutes()) + ':' + p(now.getSeconds()) + ' · 用时 2.8s';
+      rescanBtn.textContent = '重新检测';
+      delete rescanBtn.dataset.busy;
+    }, 1200);
+  });
+
+  // ---- docker ----
+  const CTN_LOGS = {
+    nginx: '<span class="dim">10.20.9.87 - - [20/Nov/2026:13:52:11 +0800] "GET /api/health HTTP/1.1" 200 18</span>\n' +
+           '<span class="dim">10.20.9.87 - - [20/Nov/2026:13:52:12 +0800] "POST /api/order/create HTTP/1.1" 502 166</span>\n' +
+           '<span class="ok">10.20.1.11 - - [20/Nov/2026:13:52:14 +0800] "GET /static/app.js HTTP/1.1" 200 84312</span>',
+    api1: '<span class="dim">[13:52:11] INFO  request /api/health 200 2ms</span>\n' +
+          '<span class="err">[13:52:12] ERROR upstream timeout /api/order/create retry=3</span>\n' +
+          '<span class="c">[13:52:14] WARN  db pool 9/10 busy</span>',
+    api2: '<span class="dim">[13:52:10] INFO  request /api/health 200 2ms</span>\n' +
+          '<span class="dim">[13:52:15] INFO  request /api/user/10082 200 11ms</span>',
+    redis: '<span class="dim">1:M 20 Nov 2026 13:52:11.014 * 100 changes in 60 seconds. Saving...</span>\n' +
+           '<span class="ok">1:M 20 Nov 2026 13:52:11.218 * Background saving terminated with success</span>',
+    es: '<span class="c">[2026-11-20T13:52:11,011][WARN ][o.e.c.r.a.DiskThresholdMonitor] high disk watermark [85%] exceeded on [node-1]</span>\n' +
+        '<span class="dim">[2026-11-20T13:52:11,013][INFO ][o.e.c.r.a.AllocationService] no shard to rebalance</span>',
+    mysql: '<span class="dim">2026-11-18T09:12:44.302Z 0 [Note] Shutting down plugin \'sha256_password\'</span>\n' +
+           '<span class="err">2026-11-18T09:12:45.118Z 0 [Note] InnoDB: Shutdown completed (收到 SIGKILL，可能是 OOM)</span>'
+  };
+  const logEl = document.getElementById('docker-log');
+  logEl.innerHTML = CTN_LOGS.nginx;
+  document.querySelectorAll('.ctn-card').forEach(c => {
+    c.addEventListener('click', () => {
+      document.querySelectorAll('.ctn-card').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+      logEl.innerHTML = CTN_LOGS[c.dataset.ctn] || '';
+    });
+  });
+  document.getElementById('dt-c').addEventListener('click', () => {
+    document.getElementById('dt-c').classList.add('active');
+    document.getElementById('dt-i').classList.remove('active');
+    document.getElementById('docker-list').style.display = 'flex';
+    document.getElementById('docker-images').style.display = 'none';
+  });
+  document.getElementById('dt-i').addEventListener('click', () => {
+    document.getElementById('dt-i').classList.add('active');
+    document.getElementById('dt-c').classList.remove('active');
+    document.getElementById('docker-list').style.display = 'none';
+    document.getElementById('docker-images').style.display = 'block';
+  });
+</script>
+</body>
+</html>

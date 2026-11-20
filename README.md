@@ -1,0 +1,247 @@
+# Coding Agent
+
+一个仿 Claude Code 的桌面编程助手：Flet 界面 + 独立 agent 引擎，全部 Python。
+
+## 运行
+
+```bash
+cd /Users/zhuqilong/dev/codingagent/codingAgent
+
+# 首次
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+
+# 打开窗口
+.venv/bin/codingagent --workspace /path/to/your/project
+```
+
+也可以直接进入虚拟环境后用 `python -m codingagent`。
+
+首次启动 Flet 会自动下载桌面客户端（仅一次）。python.org 版 Python 缺少 CA 证书，
+启动时会自动挂 `certifi` 的证书包。
+
+## 配置
+
+凭证按这个顺序取：
+
+- Anthropic：设置里的 API Key → `ANTHROPIC_API_KEY` → `ANTHROPIC_AUTH_TOKEN`（bearer）
+- OpenAI 兼容：设置里的 API Key → `OPENAI_API_KEY` / `DASHSCOPE_API_KEY` / `XAI_API_KEY`
+
+模型别名：`opus` `sonnet` `haiku` `grok` `grok-mini` `kimi`。`/model grok` 会自动把
+provider 切到 xAI，`/model kimi` 切到 DashScope。
+
+设置 `telemetry: true` 后，每轮事件的摘要会追加到 `~/.codingagent/telemetry/events.jsonl`，
+凭证会被脱敏。默认关闭。
+
+其他设置项：
+
+- `prompt_cache: true`：对完全相同的请求做磁盘完成缓存（默认 1 小时 TTL）。注意它可能返回陈旧的工具结果。
+- `fallback_models: ["claude-sonnet-5-5"]`：主模型调用失败时按顺序尝试。
+- `policy_rules: [{...}]`：优先级规则，支持 `tool` / `path_prefix` / `command_contains` / `action`。
+
+审批令牌持久化在 `~/.codingagent/approvals.json`（权限 0600）。
+
+配置保存在 `~/.codingagent/config.json`（权限 0600）。窗口右上角齿轮打开设置。
+
+## 当前能力
+
+| 层 | 已实现 |
+|---|---|
+| 模型 | Anthropic（流式、自适应思考、工具、prompt cache）、OpenAI 兼容（OpenAI / DashScope / Ollama / xAI / 自定义网关）、模型别名、美元成本估算 |
+| 引擎 | agent 循环、多工具回合、中断、tool_result 配对、用量统计、自动上下文压缩、hooks、并行子代理、后台任务、Worker/Team、定时任务、计划模式、提示缓存、模型降级 |
+| 工具 | Read、Write、Edit、Glob、Grep、Bash、WebFetch、WebSearch、TodoWrite、ToolSearch、NotebookEdit、Agent、Skill、AskUserQuestion、Task 系列、Cron 系列、Worker 系列、Team 系列、Git 系列、MemoryRead/Write、Enter/ExitPlanMode、Lsp |
+| 安全 | 只读 / 工作区可写 / 全放行三档；本次 / 本会话授权；路径作用域；bash 危险命令识别 |
+| 会话 | JSONL 落盘、列表、恢复 |
+| 应用 | 工作区切换、项目记忆、斜杠命令、doctor、git diff、技能发现、插件开关 |
+| 扩展 | MCP（stdio/HTTP，工具/资源/提示）、Hooks、Skills（含安装/卸载）、Plugins（技能/命令/hooks/工具） |
+
+**尚未实现**：MCP sampling、LSP completion/format、会话共享、打包与自动更新。逐项状态见 [PARITY.md](PARITY.md)。
+
+## 界面
+
+导航栏：工作台 / 会话 / 任务 / Worker / 记忆 / 审批 / 浏览器 / SSH / 数据库 / Redis / ES / Docker / MCP / Skills / 环境 / 用量。
+
+- 工作台：资源管理器（文件树 / Git、新建文件/文件夹、重命名、删除、右键菜单、在 Finder 中显示）、可编辑代码区（语法高亮、行号、⌘S 保存、⌘P 快速打开）、终端、聊天抽屉
+- 顶部文件夹按钮打开系统目录选择器切换工作区；旁边的铅笔图标可手动输入路径
+- 聊天抽屉：流式 Markdown、工具卡片、附件（图片/PDF）、`@path` 引用、停止
+- 会话：搜索、重命名、删除、分支、回退、导出
+- 任务：Todo、后台命令、定时任务
+- Worker：状态、重启/终止、Team
+- 记忆：记忆条目与 MEMORY.md 索引
+- 审批：持久令牌、工具规则、策略规则
+
+权限弹窗支持 本次 / 本会话 / 永久允许 / 拒绝；永久允许会写入审批令牌。
+
+## 斜杠命令
+
+`/help` `/status` `/new` `/clear` `/compact` `/cost` `/context` `/memory` `/init`
+`/diff` `/commit <msg>` `/branch [list|new|switch]` `/pr [draft|create]` `/issue [n]` `/files` `/doctor`
+`/model [alias|id]` `/effort [level]` `/permissions [list|allow|deny|ask|reset <tool>]` `/config`
+`/sessions` `/fork [name]` `/rewind <n>` `/resume <id|latest>` `/rename <title>` `/export [path]` `/history [n]`
+`/skills [list|show <name>|install <dir>|uninstall <name>]` `/plugin [list|enable|disable]` `/mcp` `/hooks` `/quit`
+
+消息里可以用 `@path` 引用文件，内容会随该轮请求带给模型。
+
+## 扩展配置
+
+### Skills
+
+```
+~/.codingagent/skills/<name>/SKILL.md
+<工作区>/.codingagent/skills/<name>/SKILL.md
+```
+
+```markdown
+---
+name: review
+description: 按项目规范审查改动
+---
+
+这里是模型加载后会遵循的完整说明。
+```
+
+技能名会出现在系统提示里；模型需要时用 `Skill` 工具加载正文。
+
+### Plugins
+
+```
+~/.codingagent/plugins/<name>/plugin.json
+```
+
+```json
+{"name": "demo", "description": "演示插件", "skills_dir": "skills"}
+```
+
+启用后，插件目录下的技能会参与发现。`/plugin enable demo` 持久化到配置。
+
+### Hooks
+
+```
+~/.codingagent/hooks.json
+<工作区>/.codingagent/hooks.json
+```
+
+```json
+{
+  "PreToolUse": [{"matcher": "Bash", "command": "python3 ./scripts/check_bash.py"}],
+  "PostToolUse": ["npm run lint --silent"],
+  "UserPromptSubmit": [{"command": "python3 ./scripts/guard_prompt.py"}]
+}
+```
+
+命令从 stdin 收到一个 JSON 对象，可在 stdout 返回：
+
+```json
+{"permissionDecision": "deny", "permissionDecisionReason": "不允许这个操作"}
+{"updatedInput": {"command": "改写后的命令"}}
+{"additionalContext": "给模型的补充信息"}
+```
+
+非零退出码视为拒绝。
+
+### MCP（stdio）
+
+```
+~/.codingagent/mcp.json
+<工作区>/.codingagent/mcp.json
+```
+
+```json
+{
+  "servers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
+      "env": {},
+      "timeout": 30
+    },
+    "remote": {
+      "url": "https://example.com/mcp",
+      "timeout": 30
+    }
+  }
+}
+```
+
+启动后工具以 `mcp__<server>__<tool>` 注册；带 `readOnlyHint` 的工具自动放行。
+资源与提示通过 `McpListResources` / `McpReadResource` / `McpListPrompts` / `McpGetPrompt` 使用。
+
+### 插件
+
+```json
+{
+  "name": "demo",
+  "description": "演示插件",
+  "skills_dir": "skills",
+  "commands": {
+    "/hello": {"description": "打招呼", "prompt": "请用一句话问候 $ARGUMENTS"}
+  },
+  "hooks": {
+    "PostToolUse": [{"matcher": "Write", "command": "echo ok"}]
+  },
+  "tools": [
+    {
+      "name": "echo",
+      "description": "回显 JSON",
+      "command": "cat",
+      "read_only": true,
+      "input_schema": {"type": "object", "properties": {"x": {"type": "string"}}}
+    }
+  ]
+}
+```
+
+启用后：技能参与发现，命令以 `/<name>` 出现（`$ARGUMENTS` 会被替换），
+hooks 合并进 hook 列表，工具以 `plugin__<plugin>__<tool>` 注册并接收 JSON stdin。
+
+### LSP
+
+```
+~/.codingagent/lsp.json
+<工作区>/.codingagent/lsp.json
+```
+
+```json
+{
+  "servers": {
+    "python": {
+      "command": "pyright-langserver",
+      "args": ["--stdio"],
+      "extensions": [".py"]
+    }
+  }
+}
+```
+
+`Lsp` 工具支持：诊断、跳转定义、查找引用、悬停、工作区符号。服务器按扩展名懒启动。
+
+### 沙箱
+
+设置里 `sandbox: true` 时，Bash、后台任务和插件工具都通过 macOS `sandbox-exec` 运行：
+允许读取，禁止写入工作区外的路径。这是操作系统级的写入屏障，不限制网络；非 macOS 平台会直接拒绝执行并提示。
+
+## 测试
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+## 安全边界
+
+- 所有模型给出的路径都会 `resolve()` 后校验是否在工作区内；符号链接逃逸同样会被拒绝。
+- Bash 的危险命令识别是**黑名单，不是沙箱**。它拦截 `rm -rf /`、`sudo`、`curl | sh`
+  之类的明显写法，但绕过方式是存在的。不要用它跑不可信输入。
+- 工具输出会截断（约 30K 字符），避免一次 `cat` 撑爆上下文。
+
+## 分层
+
+```
+ui/          L1 界面
+app/         L2 应用：配置、工作区、会话编排、命令、诊断
+engine/      L3 引擎：循环、会话、压缩、hooks、子代理、MCP
+tools/       L4 工具：内置工具 + 预留扩展点
+security/    L5 安全：策略、路径作用域、命令审查、脱敏
+providers/   L6 模型：统一流式接口 + Anthropic / OpenAI 兼容
+```
+
+依赖方向严格单向；引擎通过 `EventSink` / `ApprovalSink` 与界面通信，可独立测试。
