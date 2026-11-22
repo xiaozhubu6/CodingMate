@@ -52,7 +52,7 @@ provider 切到 xAI，`/model kimi` 切到 DashScope。
 | 工具 | Read、Write、Edit、Glob、Grep、Bash、WebFetch、WebSearch、TodoWrite、ToolSearch、NotebookEdit、Agent、Skill、AskUserQuestion、Task 系列、Cron 系列、Worker 系列、Team 系列、Git 系列、MemoryRead/Write、Enter/ExitPlanMode、Lsp |
 | 安全 | 只读 / 工作区可写 / 全放行三档；本次 / 本会话授权；路径作用域；bash 危险命令识别 |
 | 会话 | JSONL 落盘、列表、恢复 |
-| 应用 | 工作区切换、项目记忆、斜杠命令、doctor、git diff、技能发现、插件开关 |
+| 应用 | 工作区切换、项目记忆、斜杠命令、doctor、git diff、技能发现、插件开关、运维面板（SSH/数据库/Redis/ES/Docker） |
 | 扩展 | MCP（stdio/HTTP，工具/资源/提示）、Hooks、Skills（含安装/卸载）、Plugins（技能/命令/hooks/工具） |
 
 **尚未实现**：MCP sampling、LSP completion/format、会话共享、打包与自动更新。逐项状态见 [PARITY.md](PARITY.md)。
@@ -69,8 +69,30 @@ provider 切到 xAI，`/model kimi` 切到 DashScope。
 - Worker：状态、重启/终止、Team
 - 记忆：记忆条目与 MEMORY.md 索引
 - 审批：持久令牌、工具规则、策略规则
+- SSH：连接管理 + 远端命令式终端（支持 cd 持久目录、私钥登录）
+- 数据库：MySQL / PostgreSQL 库表浏览、表结构、SQL 查询（结果限 200 行）
+- Redis：INFO 概览、SCAN 键浏览、值预览、命令执行
+- ES：集群健康、索引浏览、Query DSL 查询
+- Docker：容器启停/重启/日志/删除、镜像删除（本机或远程 DOCKER_HOST）
 
 权限弹窗支持 本次 / 本会话 / 永久允许 / 拒绝；永久允许会写入审批令牌。
+
+## 运维面板
+
+SSH / 数据库 / Redis / ES 的连接配置保存在 `~/.codingagent/connections.json`（权限 0600，
+含密码，勿提交到仓库）。在面板右上角「管理连接」里新建/编辑/删除，支持字段：
+
+- 通用：名称、主机、端口（留空用默认：SSH 22 / MySQL 3306 / PostgreSQL 5432 / Redis 6379 / ES 9200）、用户名、密码
+- SSH：私钥路径（如 `~/.ssh/id_rsa`）；首次连接接受主机密钥，已知密钥变更会拒绝
+- 数据库：默认数据库；SQL 自动提交，写操作立即生效
+- Redis：DB 编号；`FLUSHALL` / `FLUSHDB` 需二次确认
+- ES：完整 URL 覆盖、API Key、TLS 证书校验开关
+
+Docker 面板不需要连接配置，直接走 `docker` CLI（需本机安装 Docker）；
+可选填 `DOCKER_HOST` 管理远程 daemon。容器/镜像删除均有确认弹窗。
+
+依赖：`paramiko`（SSH）、`pymysql`（MySQL）、`psycopg[binary]`（PostgreSQL）、
+`redis`（Redis）；ES 复用 httpx，Docker 复用 CLI，无额外依赖。
 
 ## 斜杠命令
 

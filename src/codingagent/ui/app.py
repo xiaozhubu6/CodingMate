@@ -4,10 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
+import socket
+import subprocess
 import threading
+import time
+import urllib.request
+from pathlib import Path
 from typing import Any
 
 import flet as ft
+from flet_web import get_package_web_dir
 
 from codingagent.app.commands import CommandRegistry
 from codingagent.app.context import expand_references
@@ -17,21 +24,37 @@ from codingagent.engine.events import ApprovalSink
 from codingagent.models import ToolCall
 from codingagent.ui.shell import Shell
 
+_instances: list["CodingAgentUI"] = []
+
+# macOS 自带的全 Unicode 字体，离线注册给 CanvasKit 渲染中文。
+_CJK_FONT_SOURCE = Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
+
 
 class CodingAgentUI(ApprovalSink):
-    def __init__(self, page: ft.Page, settings: Settings):
+    def __init__(
+        self,
+        page: ft.Page,
+        settings: Settings,
+        font_family: str | None = None,
+        mode: str = "desktop",
+    ):
         self.page = page
         self.settings = settings
+        self.mode = mode
         self.controller = AgentController(settings)
+        self.font_family = font_family
 
         self.cancel = threading.Event()
         self.running = False
 
         self.page.title = "DevDeck"
         self.page.theme_mode = ft.ThemeMode.LIGHT
+        if font_family:
+            self.page.theme = ft.Theme(font_family=font_family)
         self.page.padding = 0
         self.page.window.width = 1440
         self.page.window.height = 900
+        _instances.append(self)
 
         self.shell = Shell(self)
         self.page.add(self.shell.root)
@@ -46,7 +69,14 @@ class CodingAgentUI(ApprovalSink):
         self.page.services.append(self.workbench.clipboard)
 
         self.controller.set_ask_user(self.ask_user_handler)
-        self.page.on_close = lambda _e: self.controller.shutdown()
+
+        def on_close(_event: Any) -> None:
+            from codingagent.app import ops as ops_backend
+
+            ops_backend.close_all()
+            self.controller.shutdown()
+
+        self.page.on_close = on_close
 
         self.chat.render_history()
         self.shell.sync_header()
@@ -173,14 +203,20 @@ class CodingAgentUI(ApprovalSink):
         self.page.run_task(self._pick_workspace_task)
 
     async def _pick_workspace_task(self) -> None:
+        initial = str(self.controller.workspace)
         try:
-            picked = await asyncio.wait_for(
-                self.workspace_picker.get_directory_path(
-                    dialog_title="选择工作区",
-                    initial_directory=str(self.controller.workspace),
-                ),
-                timeout=60,
-            )
+            if self.mode == "desktop":
+                picked = await asyncio.wait_for(
+                    self.workspace_picker.get_directory_path(
+                        dialog_title="选择工作区",
+                        initial_directory=initial,
+                    ),
+                    timeout=60,
+                )
+            else:
+                # Flet 的 get_directory_path 仅桌面客户端支持，web 渲染下
+                # 直接抛异常，改用系统原生目录对话框。
+                picked = await asyncio.to_thread(self._pick_directory_native, initial)
         except asyncio.TimeoutError:
             self.notice("目录选择器无响应，改用手动输入", error=True)
             self.on_open_workspace()
@@ -191,6 +227,30 @@ class CodingAgentUI(ApprovalSink):
             return
         if picked:
             self._apply_workspace(picked)
+
+    def _pick_directory_native(self, initial: str) -> str | None:
+        if self.mode == "window":
+            import webview
+
+            if webview.windows:
+                result = webview.windows[0].create_file_dialog(
+                    webview.FOLDER_DIALOG, directory=initial
+                )
+                return result[0] if result else None
+        escaped = initial.replace("\\", "\\\\").replace('"', '\\"')
+        script = (
+            f'set f to choose folder with prompt "选择工作区" '
+            f'default location (POSIX file "{escaped}")\n'
+            "return POSIX path of f"
+        )
+        proc = subprocess.run(
+            ["osascript", "-e", script], capture_output=True, text=True, timeout=300
+        )
+        if proc.returncode != 0:
+            if "User canceled" in proc.stderr:
+                return None
+            raise RuntimeError(proc.stderr.strip() or "osascript 调用失败")
+        return proc.stdout.strip() or None
 
     def _apply_workspace(self, raw: str) -> None:
         try:
@@ -524,8 +584,95 @@ class CodingAgentUI(ApprovalSink):
         self.refresh()
 
 
-def run(settings: Settings) -> None:
-    def main(page: ft.Page) -> None:
-        CodingAgentUI(page, settings)
+def _desktop_client_cached() -> bool:
+    root = Path.home() / ".flet" / "client"
+    return any((p / "Flet.app").exists() for p in root.glob("flet-desktop-*"))
 
-    ft.run(main)
+
+def _ensure_web_assets() -> tuple[str | None, str | None]:
+    """离线 Web 渲染需要本地中文字体；返回 (assets_dir, 字体族名)。"""
+    root = Path.home() / ".codingagent" / "webassets"
+    font = root / "assets" / "fonts" / "cjk.ttf"
+    if not font.exists():
+        if not _CJK_FONT_SOURCE.exists():
+            return None, None
+        font.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(_CJK_FONT_SOURCE, font)
+    manifest = root / "assets" / "FontManifest.json"
+    # 用户清单会整体替换 Flet 默认清单，必须并入 MaterialIcons 等默认字体族，
+    # 否则图标按中文字体渲染成乱码。每次重写以修复旧缓存。
+    default_manifest = Path(get_package_web_dir()) / "assets" / "FontManifest.json"
+    families = json.loads(default_manifest.read_text(encoding="utf-8"))
+    families.append({"family": "CJK", "fonts": [{"asset": "fonts/cjk.ttf"}]})
+    # Web 离线没有系统等宽字体可回落，未注册的 monospace 会丢中文 glyph。
+    families.append({"family": "monospace", "fonts": [{"asset": "fonts/cjk.ttf"}]})
+    manifest.write_text(json.dumps(families), encoding="utf-8")
+    return str(root), "CJK"
+
+
+def _run_window(main, *, no_cdn: bool, assets_dir: str | None) -> None:
+    """pywebview 独立窗口：uvicorn 后台线程 + 主线程系统 WebView。"""
+    import uvicorn
+    import webview
+
+    app = ft.run(main, export_asgi_app=True, no_cdn=no_cdn, assets_dir=assets_dir)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    )
+    threading.Thread(target=server.run, daemon=True).start()
+
+    url = f"http://127.0.0.1:{port}/"
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            urllib.request.urlopen(url, timeout=1)
+            break
+        except OSError:
+            if time.monotonic() > deadline:
+                raise RuntimeError("本地 Web 服务启动超时")
+            time.sleep(0.2)
+
+    webview.create_window("DevDeck", url, width=1440, height=900)
+    try:
+        # private_mode=False 保留 localStorage，Flutter 客户端依赖它。
+        webview.start(private_mode=False)
+    finally:
+        server.should_exit = True
+        from codingagent.app import ops as ops_backend
+
+        ops_backend.close_all()
+        for ui in _instances:
+            ui.controller.shutdown()
+
+
+def run(settings: Settings, mode: str = "auto") -> None:
+    if mode == "auto":
+        if _desktop_client_cached():
+            mode = "desktop"
+        else:
+            try:
+                import webview  # noqa: F401
+
+                mode = "window"
+            except ImportError:
+                mode = "web"
+
+    no_cdn = False
+    assets_dir = None
+    font_family = None
+    if mode in ("window", "web"):
+        assets_dir, font_family = _ensure_web_assets()
+        no_cdn = font_family is not None
+
+    def main(page: ft.Page) -> None:
+        CodingAgentUI(page, settings, font_family=font_family, mode=mode)
+
+    if mode == "desktop":
+        ft.run(main)
+    elif mode == "web":
+        ft.run(main, view=ft.AppView.WEB_BROWSER, no_cdn=no_cdn, assets_dir=assets_dir)
+    else:
+        _run_window(main, no_cdn=no_cdn, assets_dir=assets_dir)

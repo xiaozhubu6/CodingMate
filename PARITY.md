@@ -74,10 +74,9 @@
 | 重命名 / 导出 Markdown | ✅ |
 | 分支 / rewind | ✅ | 会话 fork 与前 N 条回退 |
 | 可写记忆库 | ✅ | MemoryRead/Write + MEMORY.md 索引注入提示 |
-| 删除 | 🟡（存储层有，界面无入口） |
-| 分支 / rewind | ❌ |
-| 会话搜索 | ❌ |
-| 导入 / 共享 | ❌ |
+| 删除 | ✅ | 存储层 + 会话面板入口 |
+| 会话搜索 | ✅ | 会话面板搜索框 |
+| 导入 / 共享 | ❌ | |
 
 ## 应用层
 
@@ -85,7 +84,7 @@
 |---|---|---|
 | 工作区切换 | ✅ | |
 | `@path` 文件引用 | ✅ | 越界/二进制/超大文件有保护 |
-| 图片 / PDF 附件 | ❌ | |
+| 图片 / PDF 附件 | ✅ | 聊天附件 + provider 多模态块 |
 | 项目记忆 CLAUDE.md / CLAW.md / AGENTS.md | 🟡 | 向上找到 git root；无 scoped rules |
 | 斜杠命令 | 🟡 | 28 个 vs claw-code ~60 |
 | `/model` `/effort` `/permissions` `/config` | ✅ | |
@@ -108,22 +107,36 @@
 |---|---|
 | 聊天流 / 工具卡片 / 权限弹窗 | ✅ |
 | 会话侧栏 / 设置 | ✅ |
-| Todo 面板 | ❌ |
-| Diff 视图 | ❌ |
-| 会话搜索 / 删除入口 | ❌ |
-| 快捷键 / vim 模式 | ❌ |
+| Todo 面板 | ✅ | 任务面板内 |
+| Diff 视图 | ✅ | 工作台 Git 变更 diff |
+| 会话搜索 / 删除入口 | ✅ |
+| 快捷键 / vim 模式 | 🟡 | ⌘S 保存 / ⌘P 快速打开；无 vim 模式 |
+
+## 运维面板
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| SSH | ✅ | paramiko；连接管理、命令式终端、cd 持久目录、私钥登录 |
+| 数据库 | ✅ | MySQL（pymysql）/ PostgreSQL（psycopg）；库表浏览、表结构、SQL 查询限 200 行 |
+| Redis | ✅ | redis-py；INFO、SCAN 键浏览、值预览、命令执行（FLUSH 需确认） |
+| ES | ✅ | httpx REST；集群健康、索引浏览、Query DSL 查询 |
+| Docker | ✅ | docker CLI；容器启停/日志/删除、镜像删除、可选 DOCKER_HOST |
+| 浏览器 | 🟡 | 地址栏 + 系统浏览器打开；内置渲染待 flet-webview |
 
 ## 推进顺序
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | P1 | 会话工作流、`@` 引用、模型/权限切换、预检 | ✅ 已完成 |
-| P2 | 会话删除、附件（图片/PDF）、Diff、Todo、会话搜索 | 🟡 后端完成，界面待前端接入 |
+| P2 | 会话删除、附件（图片/PDF）、Diff、Todo、会话搜索 | ✅ 已完成 |
 | P3 | 后台 Bash、Task 工具、计划模式 | ✅ 后端完成 |
 | P4 | LSP、Git 工作流（branch/pr/issue）、沙箱 | ✅ 后端完成 |
 | P5 | MCP HTTP + 资源/提示、插件命令/hooks/工具、技能安装 | ✅ 后端完成 |
-| P6 | Worker / Team / cron、并行子代理 | 🟡 并行子代理与 cron 完成；Worker/Team 跳过 |
+| P6 | Worker / Team / cron、并行子代理 | ✅ 已完成 |
 | P7 | xAI/Kimi、成本统计、遥测 | ✅ 后端完成 |
 | P8 | 打包、自动更新、ACP | |
+| P9 | 运维面板（SSH/数据库/Redis/ES/Docker） | ✅ 已完成 |
 
-当前完成度按能力项粗略估计：约 45%。
+核心 agent 能力（引擎/工具/安全/模型/主界面）与运维面板已完成。
+剩余集中在：打包与自动更新、浏览器内置渲染、OpenAI 兼容层重试、
+MCP sampling、LSP 补全、会话导入/共享。

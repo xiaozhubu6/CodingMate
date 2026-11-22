@@ -1,0 +1,43 @@
+# dependencies
+node_modules
+
+# macOS
+.DS_Store
+
+# local tooling state
+.omx/
+.playwright-mcp/
+.codex/
+.claude/
+.cursor/
+.open-vibecoding/artifacts/
+.open-vibecoding/harness/
+.open-vibecoding/growth/preferences.local.json
+.open-vibecoding/learning/
+.open-vibecoding/quality/evidence/
+.open-vibecoding/quality/reports/
+CLAUDE.md
+
+# local demo artifacts
+open-vibecoding-architecture-diagram-demo.png
+
+# temp / logs
+*.log
+coverage/
+
+# Sibling fork workspace, managed separately
+openloop/
+.open-vibecoding/quality/project-index.json
+.open-vibecoding/quality/project-index.json.lock
+
+.open-vibecoding/state/current.json
+.open-vibecoding/state/events.jsonl
+.open-vibecoding/ledger/events.jsonl
+.open-vibecoding/growth/ledger.json
+.open-vibecoding/knowledge/index.json
+
+.open-vibecoding/manifest.json
+.open-vibecoding/ledger/heads/
+.open-vibecoding/knowledge/skills/
+.open-vibecoding/growth/accepted.json
+.open-vibecoding/growth/rejected.json

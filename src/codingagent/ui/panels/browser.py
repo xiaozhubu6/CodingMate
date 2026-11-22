@@ -65,7 +65,7 @@ class BrowserPanel(Panel):
                     label,
                     on_click=lambda _e, url=url: self._go(url),
                     style=ft.ButtonStyle(
-                        text_style=ft.TextStyle(size=12),
+                        text_style=ft.TextStyle(size=12, font_family=self.app.font_family),
                         padding=ft.Padding.symmetric(horizontal=8, vertical=4),
                     ),
                 )

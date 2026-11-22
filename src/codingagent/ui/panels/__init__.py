@@ -56,17 +56,15 @@ def build_panel(pid: str, app: "CodingAgentUI") -> Panel:
         "memory": memory.MemoryPanel,
         "approvals": approvals.ApprovalsPanel,
         "browser": browser.BrowserPanel,
-        "ssh": ops.OpsPanel,
-        "database": ops.OpsPanel,
-        "redis": ops.OpsPanel,
-        "es": ops.OpsPanel,
-        "docker": ops.OpsPanel,
+        "ssh": ops.SshPanel,
+        "database": ops.DatabasePanel,
+        "redis": ops.RedisPanel,
+        "es": ops.EsPanel,
+        "docker": ops.DockerPanel,
         "mcp": mcp.McpPanel,
         "skills": skills.SkillsPanel,
         "env": env.EnvPanel,
         "usage": usage.UsagePanel,
     }
-    cls = classes.get(pid, ops.OpsPanel)
-    if cls is ops.OpsPanel:
-        return cls(app, kind=pid)
+    cls = classes.get(pid, workbench.WorkbenchPanel)
     return cls(app)

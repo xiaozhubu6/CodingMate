@@ -33,15 +33,24 @@ def pill(
 
 
 def status_pill(text: str, tone: str = "neutral") -> ft.Container:
-    styles = {
-        "ok": (OK, "#f0fdf4"),
-        "err": (ERR, "#fef2f2"),
-        "warn": ("#b45309", "#fffbeb"),
-        "run": ("#2563eb", "#eff6ff"),
-        "neutral": (MUTED, "#f8fafc"),
-    }
-    color, bg = styles.get(tone, styles["neutral"])
+    color, bg = _PILL_TONES.get(tone, _PILL_TONES["neutral"])
     return pill(text, color=color, bg=bg, border=False)
+
+
+_PILL_TONES = {
+    "ok": (OK, "#f0fdf4"),
+    "err": (ERR, "#fef2f2"),
+    "warn": ("#b45309", "#fffbeb"),
+    "run": ("#2563eb", "#eff6ff"),
+    "neutral": (MUTED, "#f8fafc"),
+}
+
+
+def set_status_pill(control: ft.Container, text: str, tone: str = "neutral") -> None:
+    color, bg = _PILL_TONES.get(tone, _PILL_TONES["neutral"])
+    control.content.value = text
+    control.content.color = color
+    control.bgcolor = bg
 
 
 def empty_hint(text: str) -> ft.Container:
@@ -206,7 +215,7 @@ class ToolCard:
     def _toggle(self, _event: Any) -> None:
         self._expanded = not self._expanded
         self.body.visible = self._expanded
-        self.toggle.text = "收起" if self._expanded else "展开"
+        self.toggle.content = "收起" if self._expanded else "展开"
         if self.container.page:
             self.container.page.update()
 

@@ -247,7 +247,11 @@ class WorkbenchPanel(Panel):
             style=ft.ButtonStyle(
                 color=ACCENT if self._tree_tab == tab else MUTED,
                 padding=ft.Padding.symmetric(horizontal=4, vertical=2),
-                text_style=ft.TextStyle(size=12, weight=ft.FontWeight.W_600),
+                text_style=ft.TextStyle(
+                    size=12,
+                    weight=ft.FontWeight.W_600,
+                    font_family=self.app.font_family,
+                ),
             ),
         )
 

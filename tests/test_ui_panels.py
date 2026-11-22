@@ -20,6 +20,7 @@ class FakeApp:
         self.page = None
         self.shell = None
         self.chat = None
+        self.font_family = None
         self.notices: list[str] = []
 
     def refresh(self) -> None:
