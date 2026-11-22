@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DevDeck · AI Native IDE 原型 v4</title>
+<title>CodeMate · AI Native IDE 原型 v4</title>
 <style>
 :root{
   --font-ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
@@ -14,6 +14,7 @@
   --text:#d5dae3; --muted:#8a91a0; --faint:#5c6472;
   --accent:#4d9fff; --accent-deep:#2f81f7; --accent-soft:rgba(77,159,255,.13);
   --agent:#a78bfa; --agent-soft:rgba(167,139,250,.12);
+  --brand:#F5B82E; --brand-soft:rgba(245,184,46,.14); --brand-ink:#17191F;
   --ok:#3fb950; --ok-soft:rgba(63,185,80,.13);
   --warn:#d29922; --warn-soft:rgba(210,153,34,.13);
   --err:#f85149; --err-soft:rgba(248,81,73,.13);
@@ -73,7 +74,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .wdots i{width:11px;height:11px;border-radius:50%;display:block}
 .wdots i:nth-child(1){background:#ff5f57}.wdots i:nth-child(2){background:#febc2e}.wdots i:nth-child(3){background:#28c840}
 #tb-logo{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px;letter-spacing:.2px}
-#tb-logo .mark{width:20px;height:20px;border-radius:6px;background:var(--agent);display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0}
+#tb-logo .mark{width:22px;height:22px;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;color:var(--brand);flex-shrink:0}
 #tb-proj{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px;min-width:0}
 #tb-proj b{color:var(--text);font-weight:600}
 #tb-branch{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:11.5px;font-family:var(--font-mono);padding:2px 8px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
@@ -212,7 +213,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .msg-user{display:flex;justify-content:flex-end}
 .msg-user .bubble{max-width:92%;background:var(--sel);border:1px solid var(--border);border-radius:10px 10px 3px 10px;padding:8px 11px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
 .msg-agent{display:flex;gap:8px}
-.avatar{width:24px;height:24px;border-radius:7px;background:var(--agent);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
+.avatar{width:24px;height:24px;border-radius:7px;background:var(--brand-soft);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;overflow:hidden}
+.codey-av{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+.e-codey{width:88px;height:88px;border-radius:20px;object-fit:cover;display:block;margin:0 auto 10px;box-shadow:0 6px 24px rgba(245,184,46,.18)}
+#st-agent .codey-av{width:14px;height:14px;border-radius:4px}
 .msg-agent .body{flex:1;min-width:0}
 .msg-agent .who{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);margin-bottom:4px}
 .msg-agent .who b{color:var(--text);font-size:11.5px}
@@ -380,7 +384,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .ctx-row .r2{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--faint)}
 .ctx-row .r2 .icon-btn{width:20px;height:20px}
 .ctx-total{flex-shrink:0;padding:7px 10px;border-top:1px solid var(--border-soft);font-size:10.5px;color:var(--muted)}
-.ctx-total .bar{height:4px;border-radius:2px;background:var(--sel);margin-top:5px;overflow:hidden}
+.ctx-total .bar{display:block;height:4px;border-radius:2px;background:var(--sel);margin-top:5px;overflow:hidden}
 .ctx-total .bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
 .ctx-total .bar i.warn{background:var(--warn)}
 .act-row{display:flex;gap:8px;padding:6px 6px;border-radius:var(--r-ctl);cursor:pointer;font-size:11.5px;align-items:flex-start}
@@ -627,7 +631,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #firstrun.show{display:flex}
 .fr-card{width:min(560px,94vw);max-height:92vh;overflow:auto;background:var(--overlay);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:26px 28px}
 .fr-top{display:flex;align-items:center;gap:12px;margin-bottom:6px}
-.fr-logo{width:38px;height:38px;border-radius:10px;background:var(--agent);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.fr-logo{width:38px;height:38px;border-radius:10px;background:var(--brand-soft);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
 .fr-card h2{font-size:18px}
 .fr-sub{color:var(--muted);font-size:12px;margin:2px 0 16px;line-height:1.6}
 .fs-dots{display:flex;gap:6px;margin-bottom:16px}
@@ -654,8 +658,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   :root{--aiw:340px;--sbw:224px}
 }
 @media (max-width:760px){
-  #tb-proj,#tb-branch,#cmd-center .kbd,#st-lang,#st-enc,#st-tokens,#st-sync{display:none}
-  #cmd-center{max-width:none}
+  #tb-proj,#tb-branch,#cmd-center .kbd,#cmd-center .grow,#st-lang,#st-enc,#st-tokens,#st-sync,#st-model,#tb-agent,.wdots{display:none}
+  #cmd-center{max-width:none;flex:0 0 auto;padding:0 9px}
+  #titlebar{gap:6px;padding:0 8px}
+  #tb-model{max-width:110px}
   #sidebar{position:fixed;left:52px;top:40px;bottom:24px;z-index:60;box-shadow:var(--shadow);width:min(280px,80vw)}
   #sidebar.mob-hide{display:none}
   #sb-handle,#ai-handle{display:none}
@@ -665,6 +671,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .set-grid{grid-template-columns:1fr}
   .doc-scroll{padding:14px 14px}
   #statusbar{font-size:10px;padding:0 4px}
+  .review-row{flex-wrap:wrap;row-gap:6px}
   .sb-item{padding:0 5px;gap:4px}
   .int-grid{grid-template-columns:1fr}
   .code-pane + .code-pane{display:none}
@@ -675,7 +682,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div id="app">
   <header id="titlebar">
     <div class="wdots" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div id="tb-logo"><span class="mark" data-ic="logo"></span>DevDeck</div>
+    <div id="tb-logo"><span class="mark" data-ic="logo"></span>CodeMate</div>
     <div id="tb-proj"><span data-ic="folder"></span><b id="tb-proj-name">fastapi-shop</b><span id="tb-proj-path" class="mono">~/Devlop/fastapi-shop</span></div>
     <button id="tb-branch" title="当前分支 · 点击打开 Git 面板"><span data-ic="branch"></span><span id="tb-branch-name">fix/redis-conn</span></button>
     <button id="cmd-center" aria-label="快速命令入口"><span data-ic="search"></span><span class="grow" style="text-align:left">搜索文件、命令、会话…</span><span class="kbd">⌘K</span></button>
@@ -713,7 +720,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <aside id="ai">
       <div id="ai-head">
         <div class="row1">
-          <span class="avatar" style="width:20px;height:20px;border-radius:6px" data-ic="logo"></span>
+          <span class="avatar" style="width:20px;height:20px;border-radius:6px"><img id="ai-codey" class="codey-av" src="assets/mascot/expr-idle.png" alt="Codey"></span>
           <span id="ai-title" class="grow">修复 Redis 连接问题</span>
           <button class="icon-btn" id="ai-new" aria-label="新建会话" data-ic="plus"></button>
           <button class="icon-btn" id="ai-more" aria-label="会话更多操作" data-ic="dots"></button>
@@ -756,7 +763,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <span class="sb-item click" id="st-branch"><span data-ic="branch"></span><span id="st-branch-name">fix/redis-conn</span></span>
     <span class="sb-item click" id="st-sync"><span data-ic="sync"></span><span id="st-sync-txt">0↓ 2↑</span></span>
     <span class="sb-item click" id="st-problems"><span data-ic="err"></span><span id="st-problems-n">2</span><span data-ic="warn"></span><span id="st-warn-n">1</span></span>
-    <span class="sb-item" id="st-agent"><span class="dot" style="background:currentColor"></span><span id="st-agent-label">Idle</span></span>
+    <span class="sb-item" id="st-agent"><img id="st-codey" class="codey-av" src="assets/mascot/expr-idle.png" alt=""><span id="st-agent-label">Idle</span></span>
     <span class="sb-right">
       <span class="sb-item" id="st-lang">Python</span>
       <span class="sb-item" id="st-enc">UTF-8 · LF</span>
@@ -773,14 +780,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div id="ctx-menu" role="menu"></div>
 <div id="notif-pop"></div>
 <div id="firstrun"><div class="fr-card">
-  <div class="fr-top"><div class="fr-logo" data-ic="logo"></div><div><h2>欢迎使用 DevDeck</h2><div class="fr-sub" style="margin:0">AI Native IDE · 三步开始委托</div></div></div>
+  <div class="fr-top"><div class="fr-logo"><img class="codey-av" src="assets/mascot/codey-head.png" alt="Codey"></div><div><h2>欢迎使用 CodeMate</h2><div class="fr-sub" style="margin:0">Code Together. Build Brighter. · 三步开始委托</div></div></div>
   <div class="fs-dots"><div class="fs on"></div><div class="fs"></div><div class="fs"></div></div>
   <div class="fs-label"><span>1 · Workspace</span><span>2 · Model</span><span>3 · Tools</span></div>
   <div class="fr-pane" data-fr="0"></div>
   <div class="fr-pane" data-fr="1"></div>
   <div class="fr-pane" data-fr="2"></div>
   <div class="fr-nav"><button class="mini-btn" id="fr-back">上一步</button><span class="grow"></span><button class="mini-btn" id="fr-skip">跳过</button><button class="mini-btn primary" id="fr-next">下一步</button></div>
-  <div class="fr-principle">原则：只要拥有一个项目和一个可用模型，就可以开始使用 DevDeck。其余工具均可稍后配置。</div>
+  <div class="fr-principle">原则：只要拥有一个项目和一个可用模型，就可以开始使用 CodeMate。其余工具均可稍后配置。</div>
 </div></div>
 <div id="toasts"></div>
 <input type="file" id="file-input" multiple class="hidden">
@@ -795,7 +802,7 @@ const clock=()=>{const d=new Date();return String(d.getHours()).padStart(2,"0")+
 const kt=n=>n>=1000?(n/1000).toFixed(1)+"k":String(n);
 function kb(el){el.tabIndex=0;el.setAttribute("role","button");el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click()}});return el}
 const IC={
-logo:'<path d="M4 5l5 4-5 4V5z" fill="currentColor" stroke="none"/><path d="M10 13h6"/>',
+logo:'<g fill="currentColor" stroke="none"><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(45 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(90 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(135 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(180 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(225 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(270 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(315 8 8)"/></g><path d="M6.6 6.7L5.3 8l1.3 1.3M9.4 6.7L10.7 8l-1.3 1.3M8.6 6.3l-1.2 3.4" stroke-width="1.1"/>',
 folder:'<path d="M2 4a1 1 0 011-1h4l2 2h6a1 1 0 011 1v7a1 1 0 01-1 1H3a1 1 0 01-1-1V4z"/>',
 branch:'<circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="6" r="1.6"/><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.4-4.4 2.6"/>',
 search:'<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L14 14"/>',
@@ -897,6 +904,7 @@ const S={
 const PERMS={read_only:"只读",workspace_write:"工作区可写",full_access:"全放行"};
 const MODELS=["claude-sonnet-4-5","claude-opus-4-1","claude-haiku-4-5","grok-4","kimi-k2","qwen3-max"];
 const AGENT_STATES={idle:"Idle",planning:"Planning",running:"Running",waitingapproval:"WaitingApproval",waitinginput:"WaitingInput",paused:"Paused",completed:"Completed",failed:"Failed",cancelled:"Cancelled"};
+const CODEY_EXPR={idle:"idle",planning:"planning",running:"running",waitingapproval:"approval",waitinginput:"ready",paused:"paused",completed:"completed",failed:"failed",cancelled:"paused"};
 
 /* ===== FastAPI 项目种子 ===== */
 const FILE_CONTENT={
@@ -1170,6 +1178,9 @@ function setAgentState(st){
     const el=$(id);el.className="agent-badge st-"+st+(pulse?" pulse":"");$(lab).textContent=label;
   }
   const sb=$("#st-agent");sb.className="sb-item st-"+st;$("#st-agent-label").textContent=label;
+  const expr="assets/mascot/expr-"+(CODEY_EXPR[st]||"idle")+".png";
+  const av=$("#ai-codey");if(av)av.src=expr;
+  const stc=$("#st-codey");if(stc)stc.src=expr;
   const send=$("#btn-send");
   const active=["planning","running","waitingapproval","waitinginput"].includes(st);
   S.running=active;
@@ -1181,19 +1192,24 @@ function setAgentState(st){
 
 /* ===== 语法高亮 / Markdown / Diff ===== */
 function highlight(code,lang){
-  let s=esc(code);
-  if(lang==="Python"||lang==="YAML"||lang==="Plain"||lang==="Bash"){
-    s=s.replace(/(&quot;.*?&quot;|&#39;.*?&#39;)/g,'<span class="tok-str">$1</span>')
-       .replace(/(#.*)$/gm,'<span class="tok-com">$1</span>')
-       .replace(/\b(\d+(?:\.\d+)?)\b/g,'<span class="tok-num">$1</span>');
-    if(lang==="Python")s=s.replace(/\b(def|class|return|import|from|if|else|elif|async|await|global|None|True|False|not|in|is|with|as|for|while|raise|try|except|property)\b/g,'<span class="tok-kw">$1</span>')
-      .replace(/\b([a-zA-Z_]\w*)(?=\()/g,'<span class="tok-fn">$1</span>')
-      .replace(/(@\w+)/g,'<span class="tok-dec">$1</span>');
-    if(lang==="YAML")s=s.replace(/^(\s*[\w-]+)(:)/gm,'<span class="tok-fn">$1</span>$2');
-  }else if(lang==="Markdown"){
-    s=s.replace(/^(#+ .*)$/gm,'<span class="tok-kw">$1</span>').replace(/(```[\s\S]*?```)/g,'<span class="tok-str">$1</span>').replace(/(\*\*.*?\*\*)/g,'<span class="tok-fn">$1</span>');
+  if(lang==="Markdown"){
+    return esc(code).replace(/^(#+ .*)$/gm,'<span class="tok-kw">$1</span>').replace(/(```[\s\S]*?```)/g,'<span class="tok-str">$1</span>').replace(/(\*\*.*?\*\*)/g,'<span class="tok-fn">$1</span>');
   }
-  return s;
+  const str=`"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'`;
+  const kw="def|class|return|import|from|if|else|elif|async|await|global|None|True|False|not|in|is|with|as|for|while|raise|try|except|property";
+  let re,cls;
+  if(lang==="Python"){re=new RegExp(`(#.*$)|(${str})|(@\\w+)|\\b(${kw})\\b|\\b(\\d+(?:\\.\\d+)?)\\b|\\b([a-zA-Z_]\\w*)(?=\\()`,"gm");cls=["tok-com","tok-str","tok-dec","tok-kw","tok-num","tok-fn"]}
+  else if(lang==="YAML"){re=new RegExp(`(#.*$)|(${str})|^([ \\t]*[\\w-]+)(?=:)|\\b(\\d+(?:\\.\\d+)?)\\b`,"gm");cls=["tok-com","tok-str","tok-fn","tok-num"]}
+  else{re=new RegExp(`(#.*$)|(${str})|\\b(\\d+(?:\\.\\d+)?)\\b`,"gm");cls=["tok-com","tok-str","tok-num"]}
+  let out="",last=0,m;
+  while((m=re.exec(code))){
+    out+=esc(code.slice(last,m.index));
+    const gi=m.slice(1).findIndex(g=>g!=null);
+    out+=`<span class="${cls[gi]||"tok-str"}">${esc(m[0])}</span>`;
+    last=m.index+m[0].length;
+    if(!m[0].length)re.lastIndex++;
+  }
+  return out+esc(code.slice(last));
 }
 function md(src){
   const blocks=String(src).split(/```/);
@@ -1580,6 +1596,7 @@ $("#drawer-overlay").addEventListener("click",e=>{if(e.target.id==="drawer-overl
 function openTab(t){
   let exist=S.tabs.find(x=>x.id===t.id);
   if(!exist){S.tabs.push(t);const v=document.createElement("div");v.className="ed-view";v.dataset.view=t.id;$("#editor-host").appendChild(v);t.el=v;renderTabView(t)}
+  else if(exist.kind==="review"||exist.kind==="diff")renderTabView(exist);
   S.active=t.id;syncTabs();return exist||t;
 }
 function closeTab(id){
@@ -1595,7 +1612,7 @@ function syncTabs(){
     el.className="tab"+(t.id===S.active?" active":"")+(t.dirty?" dirty-tab":"")+(t.agentEdited?" agent-edited":"");
     el.setAttribute("role","tab");el.tabIndex=0;
     el.innerHTML=`<span style="color:${t.kind==="diff"||t.kind==="review"?"var(--warn)":t.kind==="browser"?"var(--accent)":"var(--muted)"};display:flex">${ic(t.icon,13)}</span><span class="tlabel">${esc(t.title)}</span><span class="agent-dot" title="Agent 已修改"></span><span class="dirty"></span><span class="tclose">${ic("x",11)}</span>`;
-    el.onclick=e=>{if(e.target.closest(".tclose")){closeTab(t.id);return}S.active=t.id;syncTabs()};
+    el.onclick=e=>{if(e.target.closest(".tclose")){closeTab(t.id);return}S.active=t.id;if(t.kind==="review"||t.kind==="diff")renderTabView(t);syncTabs()};
     el.onkeydown=e=>{if(e.key==="Enter"){S.active=t.id;syncTabs()}};
     strip.appendChild(el);
     t.el.classList.toggle("show",t.id===S.active);
@@ -1657,7 +1674,7 @@ function renderPanelTabs(){
 /* 终端 */
 S.activeTerm="term1";
 function newTerminal(agent,label){
-  const t={id:uid("term"),label:label||(agent?"Agent · bash":"zsh · 用户"),agent,seed:agent?['<span class="t-agent">DevDeck Agent</span> <span class="t-dim">接管此终端执行工具命令</span>']:[]};
+  const t={id:uid("term"),label:label||(agent?"Agent · bash":"zsh · 用户"),agent,seed:agent?['<span class="t-agent">CodeMate Agent</span> <span class="t-dim">接管此终端执行工具命令</span>']:[]};
   S.terminals.push(t);S.activeTerm=t.id;
   renderTerminalPanel();renderSidebar();
   return t;
@@ -2025,13 +2042,28 @@ function makeCodePane(t,rel,idx){
       return `<div class="gl ${cls}" data-l="${i+1}" title="${d.map(x=>esc(x.msg)).join(" · ")}">${i+1}</div>`;
     }).join("");
     let html=highlight(code,lang);
+    pre.innerHTML=html+"\n";
     searchMarks=0;
     if(searchQ){
       const re=new RegExp(searchQ.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi");
-      html=html.replace(re,mm=>{searchMarks++;return `<mark class="sq${searchMarks-1===searchIdx?" cur":""}">${mm}</mark>`});
+      const walker=document.createTreeWalker(pre,NodeFilter.SHOW_TEXT);
+      const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+      for(const node of nodes){
+        const text=node.nodeValue;re.lastIndex=0;
+        if(!re.test(text))continue;
+        re.lastIndex=0;
+        const frag=document.createDocumentFragment();let last=0,m;
+        while((m=re.exec(text))){
+          frag.appendChild(document.createTextNode(text.slice(last,m.index)));
+          const mk=document.createElement("mark");mk.className="sq"+(searchMarks===searchIdx?" cur":"");mk.textContent=m[0];frag.appendChild(mk);
+          searchMarks++;last=m.index+m[0].length;
+          if(!m[0].length)re.lastIndex++;
+        }
+        frag.appendChild(document.createTextNode(text.slice(last)));
+        node.parentNode.replaceChild(frag,node);
+      }
       if(cntEl)cntEl.textContent=searchMarks?`${Math.min(searchIdx+1,searchMarks)}/${searchMarks}`:"0/0";
     }else if(cntEl)cntEl.textContent="0/0";
-    pre.innerHTML=html+"\n";
     pre.style.transform=`translate(${-ta.scrollLeft}px,${-ta.scrollTop}px)`;
     gutter.scrollTop=ta.scrollTop;
   }
@@ -2117,6 +2149,7 @@ function markAgentEdited(path){
 S.review={round:0,base:{},full:{},hunks:{},files:{},history:[],awaiting:null};
 function beginReviewRound(paths){
   S.review.round++;
+  S.review.base={};S.review.full={};S.review.hunks={};S.review.files={};
   for(const p of paths){
     S.review.base[p]=FILE_CONTENT[p];
     S.review.hunks[p]=[];
@@ -2139,10 +2172,12 @@ function renderDiffTab(t){
   const path=t.path;
   const base=S.review.base[path]??ORIG_CONTENT[path];
   const cur=FILE_CONTENT[path];
+  const isReview=S.review.base[path]!=null;
   if(base==null||base===cur){v.innerHTML=`<div class="empty" style="margin:auto">${ic("check",18)}<br>${esc(path)} 与基线无差异</div>`;return}
   const dl=diffLines(base,cur);
   const hunks=hunksOf(dl);
   hunks.forEach((h,i)=>h.lines.forEach(l=>l._h=i));
+  const decided=S.review.files[path]==="accepted"||S.review.files[path]==="rejected";
   const head=document.createElement("div");head.className="diff-file-head";
   const a=dl.filter(l=>l.t==="add").length,d=dl.filter(l=>l.t==="del").length;
   head.innerHTML=`<span style="color:var(--warn);display:flex">${ic("diff",13)}</span><span class="path">${esc(path)}</span><span class="adds">+${a}</span><span class="dels">−${d}</span><span class="acts"></span>`;
@@ -2150,7 +2185,7 @@ function renderDiffTab(t){
   const ob=document.createElement("button");ob.className="mini-btn";ob.innerHTML=ic("read",11)+" 编辑器";
   ob.onclick=()=>{const line=dl.find(l=>l.t!=="ctx");openFileAt(path,line?.n||line?.o||1)};
   acts.appendChild(ob);
-  if(t.review){
+  if(isReview){
     const st=S.review.files[path];
     const tag=document.createElement("span");tag.className="demo-tag";
     tag.textContent=st==="accepted"?"已接受":st==="rejected"?"已拒绝":st==="partial"?"部分接受":"待审阅";
@@ -2161,13 +2196,13 @@ function renderDiffTab(t){
   const sc=document.createElement("div");sc.className="diff-scroll";v.appendChild(sc);
   for(const h of hunks){
     const hk=document.createElement("div");hk.className="hunk";
-    const hst=t.review?(S.review.hunks[path][h.lines[0]._h]||"pending"):"pending";
+    const hst=isReview?((S.review.hunks[path]||[])[h.lines[0]._h]||"pending"):"pending";
     if(hst==="accepted")hk.classList.add("accepted");
     if(hst==="rejected")hk.classList.add("rejected");
     const first=h.lines.find(l=>l.o),lastO=[...h.lines].reverse().find(l=>l.o);
     const hh=document.createElement("div");hh.className="hunk-head";
     hh.innerHTML=`<span>@@ -${first?.o||0},${h.lines.filter(l=>l.o).length} +${h.lines.find(l=>l.n)?.n||0},${h.lines.filter(l=>l.n).length} @@</span><span class="acts"></span>`;
-    if(t.review){
+    if(isReview&&!decided){
       const ha=hh.querySelector(".acts");
       const acc=document.createElement("button");acc.className="mini-btn";acc.textContent="接受";
       acc.onclick=()=>setHunk(path,h.lines[0]._h,"accepted",t);
@@ -2183,6 +2218,7 @@ function renderDiffTab(t){
   }
 }
 function setHunk(path,i,state,t){
+  if(!S.review.hunks[path])return;
   S.review.hunks[path][i]=state;
   rebuildFromHunks(path);
   const sts=S.review.hunks[path];
@@ -2227,10 +2263,15 @@ function renderReviewTab(t){
   for(const p of paths){const c=diffCounts(p);ta+=c.a;td+=c.d}
   head.innerHTML=`<span style="color:var(--warn);display:flex">${ic("diff",15)}</span><b style="font-size:12.5px">Diff Review · 第 ${S.review.round||"—"} 轮</b><span class="sum">${paths.length} 文件 · +${ta} −${td}</span><span class="demo-tag">Demo</span><span class="grow"></span>`;
   const mk=(label,cls,fn,icon)=>{const b=document.createElement("button");b.className="mini-btn "+cls;b.innerHTML=(icon?ic(icon,11)+" ":"")+label;b.onclick=fn;head.appendChild(b);return b};
-  mk("全部接受","primary",()=>{paths.forEach(p=>{if(S.review.files[p]!=="rejected")acceptFile(p,true)});afterAcceptAll(false)},"check");
-  mk("全部拒绝","danger",()=>{paths.forEach(p=>acceptFile(p,false));toast("已拒绝全部修改，文件恢复基线","ok")},"x");
-  mk("接受并运行测试","primary",()=>{paths.forEach(p=>{if(S.review.files[p]!=="rejected")acceptFile(p,true)});afterAcceptAll(true)},"play");
-  mk("撤销本轮","",()=>undoRound(),"undo");
+  const anyPending=paths.some(p=>S.review.files[p]==="pending"||S.review.files[p]==="partial");
+  if(anyPending){
+    mk("全部接受","primary",()=>{paths.forEach(p=>{if(S.review.files[p]!=="rejected")acceptFile(p,true)});afterAcceptAll(false)},"check");
+    mk("全部拒绝","danger",()=>{paths.forEach(p=>acceptFile(p,false));toast("已拒绝全部修改，文件恢复基线","ok")},"x");
+    mk("接受并运行测试","primary",()=>{paths.forEach(p=>{if(S.review.files[p]!=="rejected")acceptFile(p,true)});afterAcceptAll(true)},"play");
+  }else if(paths.length){
+    const tag=document.createElement("span");tag.className="demo-tag";tag.style.color="var(--ok)";tag.textContent="本轮已处理";head.appendChild(tag);
+  }
+  if(paths.length)mk("撤销本轮","",()=>undoRound(),"undo");
   v.appendChild(head);
   const list=document.createElement("div");list.className="review-list";v.appendChild(list);
   if(!paths.length)list.innerHTML=`<div class="empty">${ic("diff",18)}<br>暂无待审阅修改 · Agent 编辑文件后会出现在这里</div>`;
@@ -2244,21 +2285,28 @@ function renderReviewTab(t){
     vb.onclick=()=>openDiffFor(p);
     const jb=document.createElement("button");jb.className="mini-btn";jb.title="在编辑器中定位首处修改";jb.innerHTML=ic("external",11);
     jb.onclick=()=>{const l=c.dl.find(x=>x.t!=="ctx");openFileAt(p,l?.n||l?.o||1)};
-    const ab=document.createElement("button");ab.className="mini-btn primary";ab.textContent="接受";
-    ab.onclick=()=>{acceptFile(p,true);afterAcceptAll(false)};
-    const rb=document.createElement("button");rb.className="mini-btn danger";rb.textContent="拒绝";
-    rb.onclick=()=>acceptFile(p,false);
-    acts.appendChild(vb);acts.appendChild(jb);acts.appendChild(ab);acts.appendChild(rb);
+    acts.appendChild(vb);acts.appendChild(jb);
+    if(st==="accepted"||st==="rejected"){
+      const tag=document.createElement("span");tag.className="demo-tag";tag.style.color=st==="accepted"?"var(--ok)":"var(--err)";tag.textContent=st==="accepted"?"已接受":"已拒绝";acts.appendChild(tag);
+    }else{
+      const ab=document.createElement("button");ab.className="mini-btn primary";ab.textContent="接受";
+      ab.onclick=()=>{acceptFile(p,true);afterAcceptAll(false)};
+      const rb=document.createElement("button");rb.className="mini-btn danger";rb.textContent="拒绝";
+      rb.onclick=()=>acceptFile(p,false);
+      acts.appendChild(ab);acts.appendChild(rb);
+    }
     list.appendChild(row);
   }
   const hist=document.createElement("div");hist.className="review-hist";
   hist.innerHTML=`<h5>修改历史</h5>`+(S.review.history.length?S.review.history.map(h=>`<div class="rh-row"><span class="mono">#${h.round}</span><span>${esc(h.t)}</span><span>${h.files} 文件 · +${h.a} −${h.d}</span><span style="color:${h.result==="已撤销"?"var(--warn)":h.result==="已接受"?"var(--ok)":"var(--muted)"}">${esc(h.result)}</span></div>`).join(""):`<div class="rh-row">暂无历史记录</div>`);
   v.appendChild(hist);
 }
+function refreshReviewViews(){for(const t of S.tabs){if(t.kind==="review")renderReviewTab(t);if(t.kind==="diff")renderDiffTab(t)}}
 function afterAcceptAll(runTests){
   const pending=Object.values(S.review.files).some(s=>s==="pending"||s==="partial");
   if(!pending&&S.review.awaiting==="accept"&&S.flow&&S.flow.resume){
     S.review.awaiting=null;
+    refreshReviewViews();
     S.flow.resume(runTests);
   }
 }
@@ -2414,14 +2462,15 @@ async function decideApproval(ap,ok,remember,autoNote){
 function curSession(){return S.sessions[S.sessionId]}
 function msgWrap(m){
   const wrap=document.createElement("div");wrap.className="msg msg-"+m.role;
-  if(m.role==="agent"){wrap.innerHTML=`<span class="avatar">${ic("logo",12)}</span>`;const b=document.createElement("div");b.className="body";b.appendChild(m.el);wrap.appendChild(b)}
+  if(m.role==="agent"){wrap.innerHTML=`<span class="avatar"><img class="codey-av" src="assets/mascot/codey-head.png" alt="Codey"></span>`;const b=document.createElement("div");b.className="body";b.appendChild(m.el);wrap.appendChild(b)}
   else{const b=document.createElement("div");b.className="bubble";b.appendChild(m.el);wrap.appendChild(b)}
   return wrap;
 }
 function addMsgEl(role,el){
   const m={role,el};
   curSession().msgs.push(m);
-  $("#msgs").appendChild(msgWrap(m));
+  const host=$("#msgs");const ph=host.querySelector(".empty");if(ph)ph.remove();
+  host.appendChild(msgWrap(m));
   scrollMsgs();
   return el;
 }
@@ -2438,7 +2487,7 @@ function renderMsgs(){
   const host=$("#msgs");host.innerHTML="";
   for(const m of curSession().msgs)host.appendChild(msgWrap(m));
   if(!curSession().msgs.length){
-    host.innerHTML=`<div class="empty" style="padding:30px 16px">${ic("spark",20)}<br><br>描述一个任务开始委托<br><span style="font-size:10.5px">例如：/health 偶发 ConnectionError，帮我排查并修复<br>支持 @ 引用文件 · / 快捷命令 · Plan 模式</span></div>`;
+    host.innerHTML=`<div class="empty" style="padding:30px 16px"><img class="e-codey" src="assets/mascot/expr-idle.png" alt="Codey">描述一个任务开始委托<br><span style="font-size:10.5px">例如：/health 偶发 ConnectionError，帮我排查并修复<br>支持 @ 引用文件 · / 快捷命令 · Plan 模式</span><br><span style="font-size:10.5px;color:var(--brand)">Code Together. Build Brighter.</span></div>`;
   }
   scrollMsgs();
 }
@@ -2591,7 +2640,7 @@ function switchSession(id){
 }
 function exportSession(id){
   const s=S.sessions[id];
-  let out="# "+s.title+"\n\n_导出时间 "+clock()+" · DevDeck Demo_\n\n";
+  let out="# "+s.title+"\n\n_导出时间 "+clock()+" · CodeMate Demo_\n\n";
   for(const m of s.msgs){
     out+=(m.role==="user"?"## 用户\n\n":"## Agent\n\n")+(m.el?m.el.textContent.trim():"")+"\n\n";
   }
@@ -2894,8 +2943,9 @@ function flowWait(ms){
 }
 function flowGate(name){
   return new Promise(res=>{
-    S.flow.awaiting=name;
-    S.flow.resume=val=>{S.flow.awaiting=null;S.flow.resume=null;res(val)};
+    const f=S.flow;
+    f.awaiting=name;
+    f.resume=val=>{f.awaiting=null;f.resume=null;res(val)};
   });
 }
 function askCard(question,options){
@@ -3049,6 +3099,7 @@ async function startFlow(text){
     if(av==="cancel")return;
     step(4);
     S.review.history.unshift({round:1,t:clock(),files:r1paths.length,a:8,d:2,result:"已接受"});
+    refreshReviewViews();
     /* 5 · 测试 */
     step(5);
     const runTests=async label=>{
@@ -3093,6 +3144,7 @@ async function startFlow(text){
       if(av==="cancel")return;
       createCheckpoint("接受后","用户接受第 2 轮 Diff");
       S.review.history.unshift({round:2,t:clock(),files:1,a:7,d:1,result:"已接受"});
+      refreshReviewViews();
       pass=await runTests("第 2 轮复跑");
       if(!S.flow||S.flow.cancelled)return;
     }
@@ -3245,7 +3297,7 @@ function renderBrowserTab(t){
   v.appendChild(bar);
   if(t.url==="about:home"){
     const home=document.createElement("div");home.className="bm-home";
-    home.innerHTML=`<h2>DevDeck 内置浏览器</h2><div class="sub">一期能力：多标签 · 收藏 · 本地预览 · 页面提取 · 发送给 AI。不加载外部网络（Demo 诚实限制）。</div><div class="bm-grid"></div>`;
+    home.innerHTML=`<h2>CodeMate 内置浏览器</h2><div class="sub">一期能力：多标签 · 收藏 · 本地预览 · 页面提取 · 发送给 AI。不加载外部网络（Demo 诚实限制）。</div><div class="bm-grid"></div>`;
     const grid=home.querySelector(".bm-grid");
     for(const b of [...S.bookmarks,{title:"新标签页",url:"about:home"}]){
       const c=document.createElement("button");c.className="bm-card";
@@ -3544,8 +3596,17 @@ function renderDocTab(t){
   const v=t.el;v.innerHTML="";
   const sc=document.createElement("div");sc.className="doc-scroll";v.appendChild(sc);
   const col=document.createElement("div");col.className="doc-col";sc.appendChild(col);
-  col.innerHTML=`<h2>DevDeck V1.0 · 设计说明</h2>
+  col.innerHTML=`<h2>CodeMate V1.0 · 设计说明</h2>
    <div class="doc-sub">AI Native IDE 原型 · 五区布局：活动栏 / 侧栏 / 编辑器中心 / 右侧 AI 面板 / 底部面板。编辑器是核心，AI 是停靠在右侧的协作者。</div>
+   <h3>${ic("spark",14)} 品牌与吉祥物 · Codey</h3>
+   <div class="fr-help">产品 CodeMate · 吉祥物 Codey（小猴子程序员：黑卫衣 + 眼镜 + 胸前金色 &lt;/&gt; + 向日葵金耳机）· 口号 Code Together. Build Brighter.<br>品牌色：深空黑 #17191F · 向日葵金 #F5B82E（--brand）· 猴子棕 #98613E · 奶油白 #F1E8D9。向日葵为品牌基因（logo 花瓣），不再作为角色主体。</div>
+   <table class="map-table"><tr><th>资产</th><th>路径</th><th>用途</th></tr>
+   <tr><td>标准角色图</td><td class="mono">assets/mascot/codey-main.png</td><td>主视觉 · 后续所有衍生生成的参考图</td></tr>
+   <tr><td>三视图</td><td class="mono">assets/mascot/codey-turnaround.png</td><td>建模 / 周边一致性参考</td></tr>
+   <tr><td>头部头像</td><td class="mono">assets/mascot/codey-head.png</td><td>AI 消息头像 · 欢迎页</td></tr>
+   <tr><td>表情库 4×3</td><td class="mono">assets/mascot/codey-expressions.png</td><td>源图 · 单张裁切为 expr-*.png</td></tr></table>
+   <table class="map-table"><tr><th>Agent 状态</th><th>表情资产</th></tr>
+   ${Object.entries(CODEY_EXPR).map(([k,v])=>`<tr><td class="mono">${k}</td><td class="mono">expr-${v}.png</td></tr>`).join("")}</table>
    <h3>${ic("files",14)} 信息架构</h3>
    <table class="map-table"><tr><th>区域</th><th>内容</th></tr>
    <tr><td>Activity Bar</td><td>Explorer · AI Assistant · Runtime · Browser · Integrations · 底部设置</td></tr>
@@ -3636,7 +3697,7 @@ $("#fr-next").onclick=()=>{
   closeFirstRun();
   if(custom)switchWorkspace(custom.split("/").pop(),custom);
   else if(frWS!=="fastapi-shop")switchWorkspace(frWS,"~/Devlop/"+frWS);
-  toast("欢迎使用 DevDeck · 在右侧 AI 面板描述第一个任务","ok");
+  toast("欢迎使用 CodeMate · 在右侧 AI 面板描述第一个任务","ok");
 };
 /* ===== 快捷键 ===== */
 document.addEventListener("keydown",e=>{
@@ -3672,7 +3733,7 @@ function init(){
   openFile("README.md");
   if(innerWidth<=760){$("#sidebar").classList.add("mob-hide");S.aiCollapsed=true;$("#ai").classList.add("collapsed")}
   if(!location.hash.includes("app"))showFirstRun();
-  addLog("info","app","DevDeck V1.0 原型就绪 · Demo 模式");
+  addLog("info","app","CodeMate V1.0 原型就绪 · Demo 模式");
 }
 init();
 </script>
