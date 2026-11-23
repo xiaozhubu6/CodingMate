@@ -54,14 +54,24 @@ class LspTool(BaseTool):
     name = "Lsp"
     read_only = True
     description = (
-        "查询语言服务器：诊断、跳转定义、查找引用、悬停信息、工作区符号。"
+        "查询语言服务器：诊断、跳转定义、查找引用、悬停信息、工作区符号、"
+        "补全候选、文档格式化方案、代码动作。"
         "需要工作区 .codingagent/lsp.json 或 ~/.codingagent/lsp.json。"
     )
     input_schema = schema(
         {
             "action": {
                 "type": "string",
-                "enum": ["diagnostics", "definition", "references", "hover", "symbols"],
+                "enum": [
+                    "diagnostics",
+                    "definition",
+                    "references",
+                    "hover",
+                    "symbols",
+                    "completion",
+                    "formatting",
+                    "code_action",
+                ],
             },
             "path": {"type": "string", "description": "相对工作区的文件路径"},
             "line": {"type": "integer", "description": "行号，从 1 开始"},
@@ -116,9 +126,56 @@ class LspTool(BaseTool):
                 result = client.request("textDocument/hover", position)
                 text = _hover_text((result or {}).get("contents"))
                 return ToolResult(text or "没有悬停信息")
+            if action == "completion":
+                items = client.completion(path, line, character)
+                return ToolResult(self._format_completions(items))
+            if action == "formatting":
+                edits = client.formatting(path)
+                return ToolResult(self._format_edits(edits))
+            if action == "code_action":
+                actions = client.code_actions(path, line, character)
+                return ToolResult(self._format_code_actions(actions))
             return ToolResult(f"未知 action：{action}", is_error=True)
         except LspError as exc:
             return ToolResult(str(exc), is_error=True)
+
+    @staticmethod
+    def _format_completions(items: list[dict[str, Any]]) -> str:
+        if not items:
+            return "没有补全候选"
+        lines = []
+        for item in items:
+            label = str(item.get("label") or "")
+            detail = str(item.get("detail") or "")
+            kind = item.get("kind")
+            lines.append(f"{label} (kind={kind}) {detail}".rstrip())
+        return "\n".join(lines)
+
+    @staticmethod
+    def _format_edits(edits: list[dict[str, Any]]) -> str:
+        if not edits:
+            return "没有需要格式化的改动"
+        lines = []
+        for edit in edits:
+            rng = edit.get("range") or {}
+            start = rng.get("start") or {}
+            new_text = str(edit.get("newText") or "")
+            preview = new_text[:80].replace("\n", "\\n")
+            lines.append(
+                f"{int(start.get('line', 0)) + 1}:{int(start.get('character', 0)) + 1} → {preview}"
+            )
+        return "建议的文本编辑（本工具不直接落盘，可用 Edit 应用）：\n" + "\n".join(lines)
+
+    @staticmethod
+    def _format_code_actions(actions: list[dict[str, Any]]) -> str:
+        if not actions:
+            return "没有可用的代码动作"
+        lines = []
+        for action in actions:
+            title = str(action.get("title") or "(无标题)")
+            kind = str(action.get("kind") or "")
+            lines.append(f"- {title} [{kind}]".rstrip())
+        return "\n".join(lines)
 
     def _format_diagnostics(self, diagnostics, path, ctx: ToolContext) -> str:
         if not diagnostics:

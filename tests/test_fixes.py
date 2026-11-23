@@ -63,22 +63,16 @@ def test_fork_cut_never_splits_a_tool_pair(tmp_path: Path) -> None:
     assert len(safe.messages) == 3
 
 
-def test_fallback_models_are_resolved_and_provider_filtered(tmp_path: Path) -> None:
+def test_fallback_models_are_deduped(tmp_path: Path) -> None:
     settings = Settings(
         workspace=str(tmp_path),
         config_path=str(tmp_path / "config.json"),
-        fallback_models=["sonnet", "grok"],
+        model="main-model",
+        fallback_models=["grok", "grok", "main-model", "kimi"],
     )
     controller = AgentController(settings)
     try:
-        assert controller._compatible_fallbacks() == ["claude-sonnet-5-5"]
-
-        settings.provider = "openai"
-        settings.compat_profile = "xai"
-        settings.fallback_models = ["grok", "sonnet", "kimi"]
-        controller.apply_settings(settings)
-
-        assert controller._compatible_fallbacks() == ["grok-3"]
+        assert controller._compatible_fallbacks() == ["grok", "kimi"]
     finally:
         controller.shutdown()
 

@@ -1,7 +1,8 @@
-"""MCP resources and prompts, exposed as tools."""
+"""MCP resources, prompts and auth, exposed as tools."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from codingagent.tools.base import BaseTool, ToolContext, ToolResult, schema
@@ -93,3 +94,41 @@ class McpGetPromptTool(BaseTool):
             str(args.get("server") or ""),
         )
         return ToolResult(text, is_error=text.startswith("MCP") or text.startswith("没有"))
+
+
+class McpAuthTool(BaseTool):
+    name = "McpAuth"
+    read_only = False
+    description = (
+        "给 HTTP 类型的 MCP 服务器附加授权令牌并做 ping 验证；"
+        "也可以只检查某台服务器的健康状态（不给 token 时）。"
+    )
+    input_schema = schema(
+        {
+            "server": {"type": "string"},
+            "token": {"type": "string", "description": "授权令牌；为空则只做健康检查"},
+            "header": {"type": "string", "description": "请求头名，默认 Authorization"},
+            "scheme": {"type": "string", "description": "前缀，默认 Bearer"},
+        },
+        ["server"],
+    )
+
+    def execute(self, args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+        manager = _manager(ctx)
+        if manager is None:
+            return ToolResult("没有已连接的 MCP 服务器", is_error=True)
+        name = str(args["server"])
+        token = str(args.get("token") or "")
+        if not token:
+            report = manager.healthcheck()
+            if name not in report:
+                return ToolResult(f"服务器未连接：{name}", is_error=True)
+            return ToolResult(json.dumps(report[name], ensure_ascii=False))
+        report = manager.authorize(
+            name,
+            token,
+            header=str(args.get("header") or "Authorization"),
+            scheme=str(args.get("scheme") or "Bearer"),
+        )
+        is_error = report.get("status") not in ("healthy",)
+        return ToolResult(json.dumps(report, ensure_ascii=False), is_error=is_error)

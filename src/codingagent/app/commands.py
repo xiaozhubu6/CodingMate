@@ -44,10 +44,12 @@ HELP = """可用命令：
 /resume <id|latest>        恢复会话
 /rename <title>            重命名当前会话
 /export [path]             导出当前会话为 Markdown
+/share [path]              导出可移植共享包（.jsonl）
+/import <path>             导入共享包为新会话
 /history [n]               最近 n 条消息
 /skills [list|show <name>|install <dir>|uninstall <name>]
 /plugin [list|enable <name>|disable <name>]
-/mcp                       查看 MCP 服务器状态
+/mcp                       查看 MCP 服务器健康状态（/mcp restart <名> 重启）
 /hooks                     查看已配置的 hooks
 /quit                      退出
 
@@ -148,6 +150,8 @@ class CommandRegistry:
             "/resume": self._resume,
             "/rename": self._rename,
             "/export": self._export,
+            "/share": self._share,
+            "/import": self._import,
             "/history": self._history,
             "/skills": self._skills,
             "/plugin": self._plugin,
@@ -169,7 +173,7 @@ class CommandRegistry:
             "\n".join(
                 [
                     f"工作区：{self.workspace}",
-                    f"模型：{self.settings.resolved_model}（{self.settings.provider}）",
+                    f"模型：{self.settings.resolved_model}",
                     f"权限：{self.settings.permission_mode}",
                     f"消息数：{len(self.session.messages)}",
                     f"约 {estimate_tokens(self.session)} tokens",
@@ -312,23 +316,15 @@ class CommandRegistry:
         return CommandResult("\n".join(files) or "工作区没有文件")
 
     def _model(self, arg: str) -> CommandResult:
-        from codingagent.providers.registry import provider_preset, resolve_model
-
         if not arg:
             return CommandResult(
-                f"当前模型：{self.settings.resolved_model}（配置值 {self.settings.model}）\n"
-                "用法：/model opus | /model grok | /model kimi | /model claude-opus-5-5"
+                f"当前模型：{self.settings.model}\n用法：/model <模型名>"
             )
-        self.settings.model = arg
-        preset = provider_preset(arg)
-        if preset is not None:
-            self.settings.provider, self.settings.compat_profile = preset
+        name = arg.strip()
+        self.settings.model = name
         self.settings.save()
         self.controller.apply_settings(self.settings)
-        route = f"{self.settings.provider}"
-        if self.settings.provider == "openai":
-            route += f"/{self.settings.compat_profile}"
-        return CommandResult(f"已切换到 {resolve_model(arg)}（{route}）")
+        return CommandResult(f"已切换到 {name}")
 
     def _effort(self, arg: str) -> CommandResult:
         levels = ("low", "medium", "high", "xhigh", "max")
@@ -430,9 +426,7 @@ class CommandRegistry:
 
         key = self.settings.api_key
         lines = [
-            f"provider: {self.settings.provider}",
-            f"compat_profile: {self.settings.compat_profile}",
-            f"model: {self.settings.model}（解析为 {self.settings.resolved_model}）",
+            f"model: {self.settings.model}",
             f"base_url: {self.settings.base_url or '（默认）'}",
             f"api_key: {'（已设置）' if key else '（未设置，使用环境变量）'}",
             f"permission_mode: {self.settings.permission_mode}",
@@ -509,6 +503,34 @@ class CommandRegistry:
             return CommandResult(str(exc), ok=False)
         path = self.controller.store.export(self.session, target)
         return CommandResult(f"已导出到 {path}")
+
+    def _share(self, arg: str) -> CommandResult:
+        from codingagent.security.path_scope import PathEscape, resolve_in_workspace
+
+        target_name = arg or f"session-{self.session.id}.jsonl"
+        try:
+            target = resolve_in_workspace(self.workspace, target_name)
+        except PathEscape as exc:
+            return CommandResult(str(exc), ok=False)
+        path = self.controller.share_session(target)
+        return CommandResult(f"共享包已写出：{path}（用 /import 在其他工作区导入）")
+
+    def _import(self, arg: str) -> CommandResult:
+        from codingagent.security.path_scope import PathEscape, resolve_in_workspace
+
+        if not arg:
+            return CommandResult("用法：/import <共享包 .jsonl 路径>", ok=False)
+        try:
+            source = resolve_in_workspace(self.workspace, arg)
+        except PathEscape as exc:
+            return CommandResult(str(exc), ok=False)
+        if not source.is_file():
+            return CommandResult(f"文件不存在：{arg}", ok=False)
+        try:
+            session = self.controller.import_session(source)
+        except (OSError, ValueError) as exc:
+            return CommandResult(f"导入失败：{exc}", ok=False)
+        return CommandResult(f"已导入会话 {session.id}：{session.title}")
 
     def _history(self, arg: str) -> CommandResult:
         try:
@@ -597,16 +619,52 @@ class CommandRegistry:
             self.settings.save()
             self.controller.apply_settings(self.settings)
             return CommandResult(f"已{'启用' if action == 'enable' else '禁用'}插件 {target}")
+        if action == "install":
+            if not target:
+                return CommandResult("用法：/plugin install <本地目录或 git 地址>", ok=False)
+            try:
+                plugin = plugin_store.install(target)
+            except ValueError as exc:
+                return CommandResult(f"安装失败：{exc}", ok=False)
+            self.controller.apply_settings(self.settings)
+            return CommandResult(f"已安装插件 {plugin.name}，用 /plugin enable {plugin.name} 启用")
+        if action == "uninstall":
+            if not target:
+                return CommandResult("用法：/plugin uninstall <name>", ok=False)
+            try:
+                removed = plugin_store.uninstall(target)
+            except ValueError as exc:
+                return CommandResult(str(exc), ok=False)
+            if not removed:
+                return CommandResult(f"插件不存在：{target}", ok=False)
+            if target in enabled:
+                enabled.remove(target)
+                self.settings.save()
+            self.controller.apply_settings(self.settings)
+            return CommandResult(f"已卸载插件 {target}")
         return CommandResult(f"未知操作：{action}", ok=False)
 
-    def _mcp(self, _: str) -> CommandResult:
+    def _mcp(self, arg: str) -> CommandResult:
         manager = self.controller.mcp
+        parts = arg.split(None, 1)
+        action = parts[0] if parts else ""
+        target = parts[1] if len(parts) > 1 else ""
+        if action == "restart":
+            if manager is None or not target:
+                return CommandResult("用法：/mcp restart <服务器名>", ok=False)
+            report = manager.restart(target)
+            return CommandResult(
+                f"{target}: {report.get('status')} — {report.get('detail', '')}",
+                ok=report.get("status") == "healthy",
+            )
         lines: list[str] = []
         if manager is None:
             lines.append("没有 MCP 服务器。配置写到 ~/.codingagent/mcp.json 或 <工作区>/.codingagent/mcp.json")
         else:
+            health = manager.healthcheck()
             for name in sorted(manager.servers):
-                lines.append(f"[已连接] {name}")
+                state = health.get(name, {}).get("status", "unknown")
+                lines.append(f"[{state}] {name}")
             if not manager.servers:
                 lines.append("没有成功连接的 MCP 服务器")
         for problem in self.controller.mcp_errors:

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
-from codingagent.models import Block, Message
-from codingagent.providers.anthropic import to_wire_messages as to_anthropic
-from codingagent.providers.openai_compat import to_wire_messages as to_openai
-from codingagent.providers.registry import DEFAULT_MODEL, resolve_model
+import httpx
+import pytest
+
+from codingagent.models import Block, Message, ModelRequest, TextDelta
+from codingagent.providers.base import ProviderError
+from codingagent.providers.openai_compat import (
+    OpenAiCompatProvider,
+    to_wire_messages,
+)
 
 
 def sample_messages() -> list[Message]:
@@ -21,24 +26,8 @@ def sample_messages() -> list[Message]:
     ]
 
 
-def test_anthropic_wire_shape() -> None:
-    wire = to_anthropic(sample_messages())
-
-    assert wire[0]["role"] == "user"
-    assert wire[1]["role"] == "assistant"
-    kinds = [b["type"] for b in wire[1]["content"]]
-    assert kinds == ["thinking", "text", "tool_use"]
-    assert wire[1]["content"][0]["signature"] == "sig"
-    assert wire[2]["content"][0] == {
-        "type": "tool_result",
-        "tool_use_id": "c1",
-        "content": "file body",
-        "is_error": False,
-    }
-
-
 def test_openai_wire_shape() -> None:
-    wire = to_openai(sample_messages(), reasoning_content=True)
+    wire = to_wire_messages(sample_messages())
 
     assistant = wire[1]
     assert assistant["role"] == "assistant"
@@ -55,7 +44,84 @@ def test_openai_wire_shape() -> None:
     }
 
 
-def test_model_aliases() -> None:
-    assert resolve_model("opus") == "claude-opus-5-5"
-    assert resolve_model("SONNET") == "claude-sonnet-5-5"
-    assert resolve_model("claude-opus-5-5") == DEFAULT_MODEL
+def test_provider_uses_supplied_base_url_and_key() -> None:
+    provider = OpenAiCompatProvider(
+        api_key="k", base_url="https://gw.example.com/v1"
+    )
+    assert provider.base_url == "https://gw.example.com/v1"
+    assert provider.api_key == "k"
+
+
+def test_openai_mid_stream_disconnect_becomes_provider_error() -> None:
+    """A closed stream during iteration must not leak a raw httpx error."""
+    provider = OpenAiCompatProvider(api_key="k")
+
+    class BrokenResponse:
+        def iter_lines(self):
+            yield 'data: {"choices":[{"delta":{"content":"partial"}}]}'
+            raise httpx.StreamClosed()
+
+        def close(self) -> None:
+            pass
+
+    provider._open_stream = lambda *a, **kw: BrokenResponse()
+    request = ModelRequest(
+        model="gpt-x",
+        system="",
+        messages=[Message.user_text("hi")],
+    )
+    with pytest.raises(ProviderError) as exc_info:
+        list(provider.stream(request))
+    assert exc_info.value.retryable is True
+    assert "中断" in str(exc_info.value)
+
+
+def test_stream_context_manager_is_held_until_iteration_ends() -> None:
+    """A detached __enter__() lets GC close the live stream; the provider
+    must retain the context manager on the instance and exit it afterwards."""
+
+    class FakeResponse:
+        def __init__(self) -> None:
+            self.status_code = 200
+            self.closed = False
+            self._lines = iter(
+                ['data: {"choices":[{"delta":{"content":"ok"}}]}', "data: [DONE]"]
+            )
+
+        def iter_lines(self):
+            yield from self._lines
+
+        def close(self) -> None:
+            self.closed = True
+
+    class FakeCM:
+        def __init__(self, response: FakeResponse) -> None:
+            self.response = response
+            self.exited = False
+
+        def __enter__(self) -> FakeResponse:
+            return self.response
+
+        def __exit__(self, *exc: object) -> None:
+            self.exited = True
+
+    class FakeClient:
+        def __init__(self, cm: FakeCM) -> None:
+            self.cm = cm
+
+        def stream(self, *args: object, **kwargs: object) -> FakeCM:
+            return self.cm
+
+    provider = OpenAiCompatProvider(api_key="k")
+    cm = FakeCM(FakeResponse())
+    provider.client = FakeClient(cm)
+
+    request = ModelRequest(
+        model="gpt-x",
+        system="",
+        messages=[Message.user_text("hi")],
+    )
+    events = list(provider.stream(request))
+    assert any(isinstance(e, TextDelta) and e.text == "ok" for e in events)
+    assert cm.exited is True  # context manager exited in finally
+    assert provider._stream_cm is None

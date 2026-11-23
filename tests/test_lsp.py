@@ -83,6 +83,32 @@ def test_workspace_symbols(ctx: ToolContext) -> None:
     assert "demo" in result.output
 
 
+def test_completion(ctx: ToolContext) -> None:
+    result = LspTool().execute(
+        {"action": "completion", "path": "a.py", "line": 1, "character": 1}, ctx
+    )
+    assert not result.is_error
+    assert "append" in result.output
+    assert "abs" in result.output
+
+
+def test_formatting_returns_edits_without_writing(ctx: ToolContext) -> None:
+    result = LspTool().execute({"action": "formatting", "path": "a.py"}, ctx)
+    assert not result.is_error
+    assert "x = 1" in result.output
+    # The tool only reports edits; the file stays untouched.
+    assert (ctx.workspace / "a.py").read_text(encoding="utf-8") == "x = 1\ny = x\n"
+
+
+def test_code_actions(ctx: ToolContext) -> None:
+    result = LspTool().execute(
+        {"action": "code_action", "path": "a.py", "line": 1, "character": 1}, ctx
+    )
+    assert not result.is_error
+    assert "Organize imports" in result.output
+    assert "Fix F001" in result.output
+
+
 def test_missing_path_is_reported(ctx: ToolContext) -> None:
     result = LspTool().execute({"action": "diagnostics"}, ctx)
     assert result.is_error

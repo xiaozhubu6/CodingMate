@@ -7,19 +7,16 @@ import os
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from codingagent.providers.registry import DEFAULT_MODEL, resolve_model
-
 CONFIG_DIR = Path.home() / ".codingagent"
 CONFIG_PATH = CONFIG_DIR / "config.json"
 
 
 @dataclass
 class Settings:
-    provider: str = "anthropic"
-    model: str = DEFAULT_MODEL
+    # OpenAI-compatible connection: the only three model fields the UI sets.
+    model: str = "gpt-4o"
     api_key: str = ""
     base_url: str = ""
-    compat_profile: str = "openai"
     max_tokens: int = 64000
     effort: str = "high"
     thinking: bool = True
@@ -68,26 +65,12 @@ class Settings:
 
     @property
     def resolved_model(self) -> str:
-        return resolve_model(self.model)
+        return self.model
 
     def effective_api_key(self) -> str | None:
         if self.api_key:
             return self.api_key
-        if self.provider == "anthropic":
-            return os.environ.get("ANTHROPIC_API_KEY")
-        env_name = {
-            "openai": "OPENAI_API_KEY",
-            "dashscope": "DASHSCOPE_API_KEY",
-            "ollama": "",
-            "custom": "OPENAI_API_KEY",
-        }.get(self.compat_profile, "OPENAI_API_KEY")
-        return os.environ.get(env_name) if env_name else None
-
-    def effective_auth_token(self) -> str | None:
-        """Bearer token (OAuth or proxy) — Anthropic only."""
-        if self.provider != "anthropic" or self.api_key:
-            return None
-        return os.environ.get("ANTHROPIC_AUTH_TOKEN")
+        return os.environ.get("OPENAI_API_KEY")
 
     def effective_base_url(self) -> str | None:
         return self.base_url or None

@@ -12,6 +12,7 @@ Invariants this file exists to protect:
 from __future__ import annotations
 
 import threading
+import time
 from collections import ChainMap
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,6 +84,7 @@ class Engine:
         cache: PromptCache | None = None,
         fallbacks: list[str] | None = None,
         state: dict[str, Any] | None = None,
+        stall_timeout: float = 45.0,
     ):
         self.provider = provider
         self.registry = registry
@@ -100,6 +102,8 @@ class Engine:
         # Per-session volatile state (todos, plan mode).
         self._session_states: dict[str, dict[str, Any]] = {}
         self._allow_subagents = True
+        self.stall_timeout = stall_timeout
+        self.same_model_retries = 2
 
     def _session_state(self, session_id: str) -> dict[str, Any]:
         local = self._session_states.get(session_id)
@@ -143,6 +147,7 @@ class Engine:
             run_subagent=self._make_subagent_runner(
                 session, model, max_tokens, thinking, effort, cancel
             ),
+            notify=sink.notice,
         )
 
         session.messages.append(
@@ -192,9 +197,22 @@ class Engine:
             failure: ProviderError | None = None
             for index, attempt_model in enumerate(models):
                 request.model = attempt_model
-                blocks, calls, stop_reason, usage, failure = self._collect(
-                    request, sink, cancel
-                )
+                for same_attempt in range(self.same_model_retries + 1):
+                    blocks, calls, stop_reason, usage, failure = self._collect(
+                        request, sink, cancel
+                    )
+                    if failure is None:
+                        break
+                    if failure.retryable and same_attempt < self.same_model_retries:
+                        delay = min(0.5 * (2**same_attempt), 4.0)
+                        sink.notice(
+                            f"{attempt_model} 可重试失败，{delay:.1f}s 后重试（"
+                            f"{same_attempt + 1}/{self.same_model_retries}）：{failure}"
+                        )
+                        if cancel.wait(timeout=delay):
+                            break
+                    else:
+                        break
                 if failure is None:
                     break
                 if index + 1 < len(models):
@@ -279,9 +297,28 @@ class Engine:
             cache_key = self.cache.key(request)
             cached = self.cache.get(cache_key)
 
+        last_event = time.monotonic()
+        nudged = False
+        watchdog_stop = threading.Event()
+
+        def watchdog() -> None:
+            nonlocal nudged
+            interval = min(0.5, self.stall_timeout / 2)
+            while not watchdog_stop.wait(interval):
+                if cancel.is_set():
+                    return
+                if not nudged and time.monotonic() - last_event > self.stall_timeout:
+                    sink.notice(
+                        f"模型已 {int(self.stall_timeout)} 秒没有响应，继续等待…"
+                    )
+                    nudged = True
+
+        thread = threading.Thread(target=watchdog, daemon=True)
+        thread.start()
         try:
             source = cached if cached is not None else self.provider.stream(request)
             for event in source:
+                last_event = time.monotonic()
                 collected.append(event)
                 if cancel.is_set():
                     break
@@ -316,6 +353,7 @@ class Engine:
         except ProviderError as exc:
             failure = exc
         finally:
+            watchdog_stop.set()
             flush_text()
             flush_thinking()
 

@@ -1,11 +1,14 @@
-"""OpenAI-compatible provider: DeepSeek, Ollama, gateways, and OpenAI itself."""
+"""OpenAI-compatible provider: one client for every OpenAI-protocol gateway.
+
+Works with OpenAI itself, DashScope, xAI, Ollama, vLLM and any self-hosted
+gateway: the caller supplies base_url, model and api_key.
+"""
 
 from __future__ import annotations
 
 import base64
 import json
-import os
-from dataclasses import dataclass
+import time
 from pathlib import Path
 from typing import Any, Iterator
 from urllib.parse import urljoin
@@ -26,41 +29,10 @@ from codingagent.models import (
 )
 from codingagent.providers.base import ProviderError
 
-
-@dataclass(frozen=True)
-class CompatProfile:
-    name: str
-    base_url_env: str
-    default_base_url: str
-    api_key_env: str = ""
-    reasoning_content: bool = False
-    supports_usage_stream: bool = True
+DEFAULT_BASE_URL = "https://api.openai.com/v1"
 
 
-PROFILES: dict[str, CompatProfile] = {
-    "openai": CompatProfile(
-        "openai", "OPENAI_BASE_URL", "https://api.openai.com/v1", "OPENAI_API_KEY"
-    ),
-    "dashscope": CompatProfile(
-        "dashscope",
-        "DASHSCOPE_BASE_URL",
-        "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "DASHSCOPE_API_KEY",
-        reasoning_content=True,
-    ),
-    "ollama": CompatProfile(
-        "ollama", "OLLAMA_HOST", "http://localhost:11434/v1", reasoning_content=True
-    ),
-    "custom": CompatProfile(
-        "custom", "OPENAI_BASE_URL", "http://localhost:8000/v1", "OPENAI_API_KEY"
-    ),
-    "xai": CompatProfile("xai", "XAI_BASE_URL", "https://api.x.ai/v1", "XAI_API_KEY"),
-}
-
-
-def to_wire_messages(
-    messages: list[Message], *, reasoning_content: bool
-) -> list[dict[str, Any]]:
+def to_wire_messages(messages: list[Message]) -> list[dict[str, Any]]:
     wire: list[dict[str, Any]] = []
     for message in messages:
         if message.role == "assistant":
@@ -80,12 +52,11 @@ def to_wire_messages(
             entry: dict[str, Any] = {"role": "assistant", "content": text or None}
             if tool_calls:
                 entry["tool_calls"] = tool_calls
-            if reasoning_content:
-                thinking = "".join(
-                    b.thinking for b in message.blocks if b.type == "thinking"
-                )
-                if thinking:
-                    entry["reasoning_content"] = thinking
+            thinking = "".join(
+                b.thinking for b in message.blocks if b.type == "thinking"
+            )
+            if thinking:
+                entry["reasoning_content"] = thinking
             wire.append(entry)
         else:
             text = "".join(b.text for b in message.blocks if b.type == "text")
@@ -131,29 +102,62 @@ def to_wire_messages(
 class OpenAiCompatProvider:
     def __init__(
         self,
-        profile: CompatProfile,
+        *,
         api_key: str | None = None,
         base_url: str | None = None,
         timeout: float = 600.0,
+        max_retries: int = 3,
     ):
-        self.profile = profile
-        self.name = profile.name
-        self.base_url = (
-            base_url
-            or os.environ.get(profile.base_url_env)
-            or profile.default_base_url
-        ).rstrip("/")
-        self.api_key = api_key or (
-            os.environ.get(profile.api_key_env) if profile.api_key_env else None
-        )
+        self.name = "openai"
+        self.base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
+        self.api_key = api_key
         self.client = httpx.Client(timeout=timeout)
+        self.max_retries = max_retries
+        self._stream_cm: Any = None  # held so GC cannot close the active stream
+
+    def _open_stream(
+        self, url: str, payload: dict[str, Any], headers: dict[str, str]
+    ) -> httpx.Response:
+        """Open the SSE connection with retry/backoff.
+
+        Only the connection phase retries: once events start flowing the
+        generator owns the stream, so a mid-stream failure surfaces directly
+        instead of replaying a partial answer.
+        """
+        attempt = 0
+        while True:
+            try:
+                cm = self.client.stream(
+                    "POST", url, json=payload, headers=headers
+                )
+                response = cm.__enter__()
+                # A detached __enter__() lets the temporary context manager
+                # get GC'd, which closes the stream mid-read (StreamClosed).
+                # Hold it on the instance for the lifetime of this response.
+                self._stream_cm = cm
+            except httpx.HTTPError as exc:
+                if attempt >= self.max_retries:
+                    raise ProviderError(
+                        f"无法连接（{url}）：{exc}", retryable=True
+                    ) from exc
+            else:
+                if response.status_code < 400:
+                    return response
+                body = response.read().decode("utf-8", "replace")[:2000]
+                retryable = response.status_code == 429 or response.status_code >= 500
+                response.close()
+                if not retryable or attempt >= self.max_retries:
+                    raise ProviderError(
+                        f"返回 {response.status_code}：{body}", retryable=retryable
+                    )
+            delay = min(0.5 * (2**attempt), 8.0)
+            time.sleep(delay)
+            attempt += 1
 
     def stream(self, request: ModelRequest) -> Iterator[ModelEvent]:
         payload: dict[str, Any] = {
             "model": request.model,
-            "messages": to_wire_messages(
-                request.messages, reasoning_content=self.profile.reasoning_content
-            ),
+            "messages": to_wire_messages(request.messages),
             "stream": True,
             "max_tokens": request.max_tokens,
         }
@@ -172,29 +176,29 @@ class OpenAiCompatProvider:
                 for tool in request.tools
             ]
             payload["tool_choice"] = "auto"
-        if self.profile.supports_usage_stream:
-            payload["stream_options"] = {"include_usage": True}
+        payload["stream_options"] = {"include_usage": True}
 
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
         url = urljoin(self.base_url + "/", "chat/completions")
+        response = self._open_stream(url, payload, headers)
         try:
-            with self.client.stream(
-                "POST", url, json=payload, headers=headers
-            ) as response:
-                if response.status_code >= 400:
-                    body = response.read().decode("utf-8", "replace")[:2000]
-                    raise ProviderError(
-                        f"{self.profile.name} 返回 {response.status_code}：{body}",
-                        retryable=response.status_code in (429,) or response.status_code >= 500,
-                    )
-                yield from self._convert(response)
-        except httpx.HTTPError as exc:
+            yield from self._convert(response)
+        except (httpx.HTTPError, httpx.StreamError) as exc:
+            # StreamError subclasses RuntimeError (not HTTPError) in some
+            # httpx versions; mid-stream disconnects must still look like
+            # other provider failures so the engine can retry/fallback.
             raise ProviderError(
-                f"无法连接 {self.profile.name}（{url}）：{exc}", retryable=True
+                f"流式连接中断：{exc}", retryable=True
             ) from exc
+        finally:
+            cm, self._stream_cm = self._stream_cm, None
+            if cm is not None:
+                cm.__exit__(None, None, None)
+            else:
+                response.close()
 
     def _convert(self, response: httpx.Response) -> Iterator[ModelEvent]:
         usage = Usage()

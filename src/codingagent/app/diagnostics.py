@@ -11,25 +11,20 @@ from codingagent.app.workspace import is_git_repo
 def doctor(settings: Settings, workspace: Path) -> str:
     rows: list[tuple[str, bool, str]] = []
 
-    key = settings.effective_api_key() or settings.effective_auth_token()
+    key = settings.effective_api_key()
     rows.append(
         (
             "凭证",
             bool(key),
-            "已配置" if key else "未配置 API key（设置里填写，或设置环境变量）",
+            "已配置" if key else "未配置 API key（设置里填写，或设置 OPENAI_API_KEY）",
         )
     )
 
-    model = settings.resolved_model
-    provider_ok = (
-        model.startswith("claude-") if settings.provider == "anthropic" else True
-    )
     rows.append(
         (
-            "模型 / provider",
-            provider_ok,
-            f"{model} → {settings.provider}"
-            + ("" if provider_ok else "（provider 与模型不匹配）"),
+            "模型",
+            bool(settings.model.strip()),
+            f"{settings.model} @ {settings.base_url or '默认网关'}",
         )
     )
 

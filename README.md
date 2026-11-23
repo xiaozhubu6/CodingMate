@@ -11,24 +11,28 @@ cd /Users/zhuqilong/dev/codingagent/codingAgent
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
 
-# 打开窗口
+# 打开窗口（本地 HTTP 服务 + Web UI；window 模式在缺少 pywebview 时自动回退浏览器）
 .venv/bin/codingagent --workspace /path/to/your/project
+.venv/bin/codingagent --ui web   # 强制浏览器
 ```
 
 也可以直接进入虚拟环境后用 `python -m codingagent`。
+
+Web 架构（路线 B）：`codingagent/server/` 是 FastAPI + SSE 本地桥接层，
+监听 127.0.0.1 随机端口，启动时生成一次性令牌（header `X-API-Token` 或 `?token=`）。
+前端在 `codingagent/server/web/`（由 v4 原型加 `app-live.js` 适配层构成），
+无令牌打开 `index.html` 时仍是纯 Demo 原型。
 
 首次启动 Flet 会自动下载桌面客户端（仅一次）。python.org 版 Python 缺少 CA 证书，
 启动时会自动挂 `certifi` 的证书包。
 
 ## 配置
 
-凭证按这个顺序取：
+模型只走 OpenAI 兼容协议，设置里填三项即可调用：
 
-- Anthropic：设置里的 API Key → `ANTHROPIC_API_KEY` → `ANTHROPIC_AUTH_TOKEN`（bearer）
-- OpenAI 兼容：设置里的 API Key → `OPENAI_API_KEY` / `DASHSCOPE_API_KEY` / `XAI_API_KEY`
-
-模型别名：`opus` `sonnet` `haiku` `grok` `grok-mini` `kimi`。`/model grok` 会自动把
-provider 切到 xAI，`/model kimi` 切到 DashScope。
+- `base_url`：网关地址（如 `https://dashscope.aliyuncs.com/compatible-mode/v1`），留空用 OpenAI 官方
+- `model`：模型名，填什么就发什么，不做别名转换
+- `api_key`：设置里的 API Key；留空时回退环境变量 `OPENAI_API_KEY`
 
 设置 `telemetry: true` 后，每轮事件的摘要会追加到 `~/.codingagent/telemetry/events.jsonl`，
 凭证会被脱敏。默认关闭。
@@ -36,7 +40,7 @@ provider 切到 xAI，`/model kimi` 切到 DashScope。
 其他设置项：
 
 - `prompt_cache: true`：对完全相同的请求做磁盘完成缓存（默认 1 小时 TTL）。注意它可能返回陈旧的工具结果。
-- `fallback_models: ["claude-sonnet-5-5"]`：主模型调用失败时按顺序尝试。
+- `fallback_models: ["备用模型名"]`：主模型调用失败时按顺序尝试，必须与主模型在同一网关上。
 - `policy_rules: [{...}]`：优先级规则，支持 `tool` / `path_prefix` / `command_contains` / `action`。
 
 审批令牌持久化在 `~/.codingagent/approvals.json`（权限 0600）。
@@ -47,7 +51,7 @@ provider 切到 xAI，`/model kimi` 切到 DashScope。
 
 | 层 | 已实现 |
 |---|---|
-| 模型 | Anthropic（流式、自适应思考、工具、prompt cache）、OpenAI 兼容（OpenAI / DashScope / Ollama / xAI / 自定义网关）、模型别名、美元成本估算 |
+| 模型 | 单一 OpenAI 兼容协议（OpenAI / DashScope / xAI / Ollama / 任意网关，填 base_url 即可）、流式、工具调用、重试退避、内置价格表的成本估算 |
 | 引擎 | agent 循环、多工具回合、中断、tool_result 配对、用量统计、自动上下文压缩、hooks、并行子代理、后台任务、Worker/Team、定时任务、计划模式、提示缓存、模型降级 |
 | 工具 | Read、Write、Edit、Glob、Grep、Bash、WebFetch、WebSearch、TodoWrite、ToolSearch、NotebookEdit、Agent、Skill、AskUserQuestion、Task 系列、Cron 系列、Worker 系列、Team 系列、Git 系列、MemoryRead/Write、Enter/ExitPlanMode、Lsp |
 | 安全 | 只读 / 工作区可写 / 全放行三档；本次 / 本会话授权；路径作用域；bash 危险命令识别 |
@@ -263,7 +267,7 @@ app/         L2 应用：配置、工作区、会话编排、命令、诊断
 engine/      L3 引擎：循环、会话、压缩、hooks、子代理、MCP
 tools/       L4 工具：内置工具 + 预留扩展点
 security/    L5 安全：策略、路径作用域、命令审查、脱敏
-providers/   L6 模型：统一流式接口 + Anthropic / OpenAI 兼容
+providers/   模型层：单一 OpenAI 兼容流式接口（base_url / model / api_key）
 ```
 
 依赖方向严格单向；引擎通过 `EventSink` / `ApprovalSink` 与界面通信，可独立测试。

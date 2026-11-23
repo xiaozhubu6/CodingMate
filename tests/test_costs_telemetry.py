@@ -6,16 +6,6 @@ from pathlib import Path
 from codingagent.app.costs import cost_usd, format_cost
 from codingagent.app.telemetry import Telemetry
 from codingagent.models import Usage
-from codingagent.providers.registry import provider_preset, resolve_model
-
-
-def test_model_aliases_for_new_providers() -> None:
-    assert resolve_model("grok") == "grok-3"
-    assert resolve_model("kimi") == "kimi-k2.5"
-    assert provider_preset("grok") == ("openai", "xai")
-    assert provider_preset("grok-mini") == ("openai", "xai")
-    assert provider_preset("kimi") == ("openai", "dashscope")
-    assert provider_preset("opus") is None
 
 
 def test_cost_for_known_model() -> None:

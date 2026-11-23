@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -32,6 +33,50 @@ class McpServerConfig:
     cwd: str = ""
     timeout: int = 30
     url: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
+
+
+def validate_server_config(name: str, raw: dict[str, Any]) -> tuple[McpServerConfig | None, list[str]]:
+    """Validate one server entry. Returns (config, problems)."""
+    problems: list[str] = []
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name):
+        problems.append(f"{name}: 服务器名只能含字母数字、点、下划线、连字符")
+    timeout = int(raw.get("timeout") or 30)
+    if not 1 <= timeout <= 600:
+        problems.append(f"{name}: timeout 必须在 1-600 秒之间")
+    headers = {
+        str(k): str(v)
+        for k, v in (raw.get("headers") or {}).items()
+        if isinstance(k, str)
+    }
+
+    if raw.get("url"):
+        url = str(raw["url"])
+        if not urlparse(url).scheme in ("http", "https"):
+            problems.append(f"{name}: url 必须是 http(s) 地址")
+            return None, problems
+        return McpServerConfig(name=name, url=url, timeout=timeout, headers=headers), problems
+
+    command = raw.get("command")
+    if not command:
+        problems.append(f"{name}: 缺少 command")
+        return None, problems
+    args = raw.get("args") or []
+    if not isinstance(args, list):
+        problems.append(f"{name}: args 必须是数组")
+        args = []
+    return (
+        McpServerConfig(
+            name=name,
+            command=str(command),
+            args=[str(a) for a in args],
+            env={str(k): str(v) for k, v in (raw.get("env") or {}).items()},
+            cwd=str(raw.get("cwd") or ""),
+            timeout=timeout,
+            headers=headers,
+        ),
+        problems,
+    )
 
 
 def load_mcp_config(workspace: Path) -> tuple[list[McpServerConfig], list[str]]:
@@ -57,25 +102,10 @@ def load_mcp_config(workspace: Path) -> tuple[list[McpServerConfig], list[str]]:
             if not isinstance(raw, dict):
                 problems.append(f"{path}:{name}: 配置必须是对象")
                 continue
-            if raw.get("url"):
-                servers[name] = McpServerConfig(
-                    name=name,
-                    url=str(raw["url"]),
-                    timeout=int(raw.get("timeout") or 30),
-                )
-                continue
-            command = raw.get("command")
-            if not command:
-                problems.append(f"{path}:{name}: 缺少 command")
-                continue
-            servers[name] = McpServerConfig(
-                name=name,
-                command=str(command),
-                args=[str(a) for a in raw.get("args") or []],
-                env={str(k): str(v) for k, v in (raw.get("env") or {}).items()},
-                cwd=str(raw.get("cwd") or ""),
-                timeout=int(raw.get("timeout") or 30),
-            )
+            config, config_problems = validate_server_config(str(name), raw)
+            problems.extend(f"{path}:{p}" for p in config_problems)
+            if config is not None:
+                servers[config.name] = config
     return list(servers.values()), problems
 
 
@@ -84,9 +114,13 @@ class McpServer:
         self.config = config
         self.process: subprocess.Popen | None = None
         self._responses: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._incoming: queue.Queue[dict[str, Any]] = queue.Queue()
         self._stderr: list[str] = []
         self._next_id = 0
         self._lock = threading.Lock()
+        self.capabilities: dict[str, Any] = {}
+        # Called when the server sends sampling/createMessage; params -> result dict.
+        self.sampling_handler: Any = None
 
     def start(self) -> None:
         env = os.environ.copy()
@@ -106,14 +140,16 @@ class McpServer:
             raise McpError(f"无法启动 {self.config.name}：{exc}") from exc
         threading.Thread(target=self._read_stdout, daemon=True).start()
         threading.Thread(target=self._read_stderr, daemon=True).start()
-        self.request(
+        threading.Thread(target=self._serve_incoming, daemon=True).start()
+        result = self.request(
             "initialize",
             {
                 "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
+                "capabilities": {"sampling": {}} if self.sampling_handler else {},
                 "clientInfo": CLIENT_INFO,
             },
         )
+        self.capabilities = result.get("capabilities") or {}
         self.notify("notifications/initialized", {})
 
     def _read_stdout(self) -> None:
@@ -126,8 +162,44 @@ class McpServer:
                 message = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if isinstance(message, dict) and "id" in message:
+            if not isinstance(message, dict) or "id" not in message:
+                continue
+            # A message carrying both id and method is a server->client request.
+            if "method" in message:
+                self._incoming.put(message)
+            else:
                 self._responses.put(message)
+
+    def _serve_incoming(self) -> None:
+        while True:
+            try:
+                message = self._incoming.get(timeout=1)
+            except queue.Empty:
+                if self.process is None or self.process.poll() is not None:
+                    return
+                continue
+            reply: dict[str, Any] = {"jsonrpc": "2.0", "id": message.get("id")}
+            method = message.get("method", "")
+            if method == "sampling/createMessage" and self.sampling_handler is not None:
+                try:
+                    reply["result"] = self.sampling_handler(message.get("params") or {})
+                except McpError as exc:
+                    reply["error"] = {"code": -32603, "message": str(exc)}
+            else:
+                reply["error"] = {"code": -32601, "message": f"客户端不支持 {method}"}
+            try:
+                self._write(reply)
+            except McpError:
+                return
+
+    def health(self) -> dict[str, Any]:
+        if self.process is None or self.process.poll() is not None:
+            return {"status": "down", "detail": "进程已退出"}
+        try:
+            self.request("ping", {}, timeout=5)
+        except McpError as exc:
+            return {"status": "unhealthy", "detail": str(exc)}
+        return {"status": "healthy", "detail": "ping 正常"}
 
     def _read_stderr(self) -> None:
         assert self.process is not None and self.process.stderr is not None
@@ -241,9 +313,11 @@ class HttpMcpServer:
         local = host in ("localhost", "127.0.0.1", "::1")
         self.client = httpx.Client(timeout=config.timeout, trust_env=not local)
         self._next_id = 0
+        self.capabilities: dict[str, Any] = {}
+        self.auth_headers = dict(config.headers)
 
     def start(self) -> None:
-        self.request(
+        result = self.request(
             "initialize",
             {
                 "protocolVersion": PROTOCOL_VERSION,
@@ -251,6 +325,7 @@ class HttpMcpServer:
                 "clientInfo": CLIENT_INFO,
             },
         )
+        self.capabilities = result.get("capabilities") or {}
         self.notify("notifications/initialized", {})
 
     def _headers(self) -> dict[str, str]:
@@ -258,6 +333,7 @@ class HttpMcpServer:
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
         }
+        headers.update(self.auth_headers)
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         return headers
@@ -325,12 +401,23 @@ class HttpMcpServer:
         result = self.request("tools/call", {"name": name, "arguments": arguments})
         return _content_text(result), bool(result.get("isError"))
 
+    def health(self) -> dict[str, Any]:
+        try:
+            self.request("ping", {}, timeout=5)
+        except McpError as exc:
+            detail = str(exc)[:200]
+            if " 401" in detail or " 403" in detail:
+                return {"status": "auth_required", "detail": detail}
+            return {"status": "unhealthy", "detail": detail}
+        return {"status": "healthy", "detail": "ping 正常"}
+
     def close(self) -> None:
         self.client.close()
 
 
 class McpManager:
     def __init__(self, configs: list[McpServerConfig]):
+        self.configs = {config.name: config for config in configs}
         self.servers: dict[str, Any] = {
             config.name: (
                 HttpMcpServer(config) if config.url else McpServer(config)
@@ -338,14 +425,66 @@ class McpManager:
             for config in configs
         }
         self.errors: list[str] = []
+        # Optional handler for server-initiated sampling/createMessage.
+        self.sampling_handler: Any = None
+
+    def _build_server(self, config: McpServerConfig) -> Any:
+        if config.url:
+            return HttpMcpServer(config)
+        server = McpServer(config)
+        server.sampling_handler = self.sampling_handler
+        return server
 
     def start(self) -> None:
         for name, server in list(self.servers.items()):
+            if hasattr(server, "sampling_handler"):
+                server.sampling_handler = self.sampling_handler
             try:
                 server.start()
             except (McpError, OSError) as exc:
-                self.errors.append(str(exc))
+                # Degraded mode: drop the failed server but keep the rest running.
+                self.errors.append(f"{name} 启动失败（已降级跳过）：{exc}")
                 self.servers.pop(name, None)
+
+    def healthcheck(self) -> dict[str, dict[str, str]]:
+        report: dict[str, dict[str, str]] = {}
+        for name, server in self.servers.items():
+            try:
+                report[name] = server.health()
+            except (McpError, OSError) as exc:
+                report[name] = {"status": "unhealthy", "detail": str(exc)[:200]}
+        return report
+
+    def restart(self, name: str) -> dict[str, str]:
+        config = self.configs.get(name)
+        if config is None:
+            return {"status": "error", "detail": f"未知服务器：{name}"}
+        old = self.servers.pop(name, None)
+        if old is not None:
+            try:
+                old.close()
+            except OSError:
+                pass
+        server = self._build_server(config)
+        try:
+            server.start()
+        except (McpError, OSError) as exc:
+            self.errors.append(f"{name} 重启失败：{exc}")
+            return {"status": "down", "detail": str(exc)[:200]}
+        self.servers[name] = server
+        return server.health()
+
+    def authorize(
+        self, name: str, token: str, header: str = "Authorization", scheme: str = "Bearer"
+    ) -> dict[str, str]:
+        """Attach an HTTP auth header to one server and verify with a ping."""
+        server = self.servers.get(name)
+        if server is None:
+            return {"status": "error", "detail": f"服务器未连接：{name}"}
+        if not hasattr(server, "auth_headers"):
+            return {"status": "error", "detail": "stdio 服务器不使用 HTTP 授权头"}
+        server.auth_headers[header] = f"{scheme} {token}".strip()
+        return server.health()
 
     def tool_definitions(self) -> list[tuple[str, dict[str, Any]]]:
         """(server_name, tool definition) pairs; adapters live in the tools layer."""

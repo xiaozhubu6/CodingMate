@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
 from codingagent.tools.base import ToolContext
 from codingagent.tools.tasks import (
+    RunTaskPacketTool,
     TaskCreateTool,
     TaskGetTool,
     TaskListTool,
     TaskOutputTool,
     TaskStopTool,
+    TaskUpdateTool,
 )
 
 
@@ -66,3 +69,83 @@ def test_unknown_task_is_reported(tmp_path: Path) -> None:
     ctx = ToolContext(workspace=tmp_path)
     assert TaskGetTool().execute({"task_id": "nope"}, ctx).is_error
     assert TaskOutputTool().execute({"task_id": "nope"}, ctx).is_error
+
+
+def test_task_update_appends_note_and_status(tmp_path: Path) -> None:
+    ctx = ToolContext(workspace=tmp_path)
+    TaskCreateTool().execute({"command": "printf a"}, ctx)
+    task = ctx.state["tasks"].list()[0]
+
+    result = TaskUpdateTool().execute(
+        {"task_id": task.id, "note": "编译通过", "status": "completed"}, ctx
+    )
+
+    assert not result.is_error
+    stored = ctx.state["tasks"].get(task.id)
+    assert stored.status == "completed"
+    assert stored.notes[0].text == "编译通过"
+    assert stored.summary()["notes"][0]["status"] == "completed"
+
+
+def test_task_update_unknown_task_is_error(tmp_path: Path) -> None:
+    ctx = ToolContext(workspace=tmp_path)
+    result = TaskUpdateTool().execute({"task_id": "nope", "note": "x"}, ctx)
+    assert result.is_error
+
+
+def test_run_task_packet_validates_objective_and_scope() -> None:
+    assert RunTaskPacketTool().validate(
+        {"objective": "", "scope": "workspace", "command": "ls"}
+    )
+    assert RunTaskPacketTool().validate(
+        {"objective": "x", "scope": "nope", "command": "ls"}
+    )
+    assert (
+        RunTaskPacketTool().validate(
+            {"objective": "x", "scope": "module", "command": "rm -rf /"}
+        )
+        is not None
+    )
+
+
+def test_run_task_packet_starts_scoped_task(tmp_path: Path) -> None:
+    (tmp_path / "pkg").mkdir()
+    ctx = ToolContext(workspace=tmp_path)
+
+    result = RunTaskPacketTool().execute(
+        {
+            "objective": "验证 pkg 模块",
+            "scope": "module",
+            "command": "printf packet",
+            "repo": "pkg",
+            "branch": "feature/x",
+        },
+        ctx,
+    )
+
+    assert not result.is_error, result.output
+    payload = json.loads(result.output)
+    assert payload["scope"] == "module"
+    assert payload["cwd"].endswith("pkg")
+    task = ctx.state["tasks"].get(payload["task_id"])
+    wait_for(task)
+    assert "packet" in task.snapshot()
+    assert "验证 pkg 模块" in task.notes[0].text
+
+
+def test_run_task_packet_rejects_path_escape(tmp_path: Path) -> None:
+    ctx = ToolContext(workspace=tmp_path)
+    result = RunTaskPacketTool().execute(
+        {"objective": "x", "scope": "custom", "command": "ls", "repo": "../outside"},
+        ctx,
+    )
+    assert result.is_error
+
+
+def test_run_task_packet_missing_dir_is_error(tmp_path: Path) -> None:
+    ctx = ToolContext(workspace=tmp_path)
+    result = RunTaskPacketTool().execute(
+        {"objective": "x", "scope": "workspace", "command": "ls", "repo": "nope"},
+        ctx,
+    )
+    assert result.is_error

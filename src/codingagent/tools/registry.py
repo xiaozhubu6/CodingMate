@@ -17,16 +17,25 @@ from codingagent.tools.git import (
 )
 from codingagent.tools.lsp import LspTool
 from codingagent.tools.memory import MemoryReadTool, MemoryWriteTool
+from codingagent.tools.misc import (
+    ConfigTool,
+    ReplTool,
+    SendUserMessageTool,
+    SleepTool,
+    StructuredOutputTool,
+)
 from codingagent.tools.notebook import NotebookEditTool
 from codingagent.tools.plan import EnterPlanModeTool, ExitPlanModeTool
 from codingagent.tools.search import ToolSearchTool
 from codingagent.tools.shell import BashTool
 from codingagent.tools.tasks import (
+    RunTaskPacketTool,
     TaskCreateTool,
     TaskGetTool,
     TaskListTool,
     TaskOutputTool,
     TaskStopTool,
+    TaskUpdateTool,
 )
 from codingagent.tools.todo import TodoWriteTool
 from codingagent.tools.web import WebFetchTool, WebSearchTool
@@ -105,6 +114,13 @@ def default_registry() -> ToolRegistry:
             TaskListTool(),
             TaskOutputTool(),
             TaskStopTool(),
+            TaskUpdateTool(),
+            RunTaskPacketTool(),
+            SleepTool(),
+            SendUserMessageTool(),
+            ConfigTool(),
+            StructuredOutputTool(),
+            ReplTool(),
             LspTool(),
             CronCreateTool(),
             CronListTool(),

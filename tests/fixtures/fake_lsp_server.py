@@ -47,6 +47,9 @@ if __name__ == "__main__":
                             "referencesProvider": True,
                             "hoverProvider": True,
                             "workspaceSymbolProvider": True,
+                            "completionProvider": {"triggerCharacters": ["."]},
+                            "documentFormattingProvider": True,
+                            "codeActionProvider": True,
                         }
                     },
                 }
@@ -125,6 +128,46 @@ if __name__ == "__main__":
                     "result": {
                         "contents": {"kind": "markdown", "value": "hover text"}
                     },
+                }
+            )
+        elif method == "textDocument/completion":
+            write_frame(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": {
+                        "items": [
+                            {"label": "append", "kind": 2, "detail": "list.append"},
+                            {"label": "abs", "kind": 3, "detail": "builtins.abs"},
+                        ]
+                    },
+                }
+            )
+        elif method == "textDocument/formatting":
+            write_frame(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": [
+                        {
+                            "range": {
+                                "start": {"line": 0, "character": 0},
+                                "end": {"line": 0, "character": 1},
+                            },
+                            "newText": "x = 1\n",
+                        }
+                    ],
+                }
+            )
+        elif method == "textDocument/codeAction":
+            write_frame(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": [
+                        {"title": "Organize imports", "kind": "source.organizeImports"},
+                        {"title": "Fix F001", "kind": "quickfix"},
+                    ],
                 }
             )
         elif method == "workspace/symbol":

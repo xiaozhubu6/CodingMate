@@ -7,17 +7,18 @@
 
 ## 模型层
 
+只保留单一 OpenAI 兼容协议：前端/配置只暴露 `base_url`、`model`、`api_key` 三项，
+OpenAI / DashScope / xAI / Ollama / 任意网关统一走一个客户端。
+
 | 能力 | 状态 | 说明 |
 |---|---|---|
-| Anthropic 流式 / 工具 / thinking / prompt cache | ✅ | 官方 SDK，自适应思考，top-level cache_control |
-| OpenAI 兼容（OpenAI / DashScope / Ollama / 网关） | 🟡 | 无统一重试、无能力表 |
-| xAI / Kimi 专用 provider | ✅ | OpenAI 兼容 profile（XAI_* / DASHSCOPE_*） |
-| 模型别名 | ✅ | Claude + grok / kimi |
-| 请求预检 | ✅ | 估算 token 对比上下文窗口 |
-| 模型能力表 / 上下文窗口查询 | 🟡 | 静态表，无 Models API |
-| 重试与退避 | 🟡 | Anthropic 依赖 SDK；OpenAI 兼容无重试 |
-| 成本统计 | ✅ | 按模型价格表估算美元 |
+| OpenAI 兼容流式 / 工具 / reasoning_content | ✅ | 单一 OpenAiCompatProvider，网关由 base_url 决定 |
+| 连接配置 | ✅ | 仅 base_url / model / api_key；key 留空回退 OPENAI_API_KEY |
+| 请求预检 | ✅ | 估算 token 对比上下文窗口（未知模型用保守默认） |
+| 重试与退避 | ✅ | 连接期指数退避（429/5xx/连接错误），流中断转 ProviderError |
+| 成本统计 | 🟡 | 内置静态价格表；表外模型返回"没有价格表"而非报错 |
 | 提示缓存控制 | 🟡 | 只有自动缓存，无分块放置 |
+| Anthropic 原生协议 / 模型别名 / 多 profile | — | 已按产品决策移除 |
 
 ## 引擎层
 
@@ -32,16 +33,16 @@
 | 恢复配方 | ✅ | 7 类场景 + 一次自动恢复 |
 | 计划模式（Enter/ExitPlanMode） | ✅ | 计划模式下强制只读，Exit 需用户批准 |
 | Hooks | 🟡 | PreToolUse / PostToolUse / UserPromptSubmit / Stop |
-| MCP | 🟡 | stdio + HTTP；工具、资源、提示；无 sampling 与通知生命周期 |
+| MCP | 🟡 | stdio + HTTP；工具、资源、提示；配置校验、逐服务器降级、健康检查/重启、sampling 协商、McpAuth；无 OAuth 全流程与通知生命周期 |
 | 工具搜索 | ✅ | |
 | 会话健康检查 | ❌ | |
-| 流中断续传 / stall nudge | ❌ | |
+| 流中断续传 / stall nudge | 🟡 | stall nudge + 可重试错误同模型退避重试；无断线后续传 |
 
 ## 工具层
 
 | 工具 | 状态 |
 |---|---|
-| Bash | 🟡（同步、无后台、无 PowerShell） |
+| Bash | 🟡（同步/后台/超时；六域校验矩阵，非沙箱；无 PowerShell） |
 | Read / Write / Edit / Glob / Grep | ✅ |
 | WebFetch | ✅ |
 | WebSearch | 🟡（DDG 抓取 / Tavily） |
@@ -51,7 +52,10 @@
 | Skill | ✅ |
 | ToolSearch | ✅ |
 | AskUserQuestion | 🟡（UI 单问题弹窗） |
-| Sleep / SendUserMessage / Config / StructuredOutput / REPL | ❌ |
+| Task 工具 | ✅ | Create/Get/List/Output/Stop/Update + RunTaskPacket |
+| Sleep / SendUserMessage / Config / StructuredOutput / REPL | ✅ | 进程内 Python REPL |
+| McpAuth | ✅ | HTTP 令牌授权 + ping 验证；stdio 不适用 |
+| PowerShell / RemoteTrigger | ❌ | 分别依赖 Windows 和远程运行时 |
 
 ## 安全层
 
@@ -62,7 +66,7 @@
 | 审批记忆/令牌 | ✅ | 本次 / 本会话 / 永久令牌（scope、过期、次数、撤销、持久化） |
 | 策略规则引擎 | ✅ | 规则优先级、工具匹配、路径前缀、命令包含 |
 | 路径作用域 + 符号链接检查 | ✅ | |
-| Bash 危险命令识别 | 🟡 | 黑名单，不是沙箱 |
+| Bash 危险命令识别 | 🟡 | 六域校验矩阵（只读/git 只读/破坏性/mode/sed/路径），启发式而非沙箱 |
 | 沙箱 | 🟡 | macOS `sandbox-exec`：限制工作区外写入，覆盖 Bash/后台任务/插件工具，不限制网络 |
 | 日志脱敏 | 🟡 | 仅 config 展示 |
 
@@ -76,7 +80,7 @@
 | 可写记忆库 | ✅ | MemoryRead/Write + MEMORY.md 索引注入提示 |
 | 删除 | ✅ | 存储层 + 会话面板入口 |
 | 会话搜索 | ✅ | 会话面板搜索框 |
-| 导入 / 共享 | ❌ | |
+| 导入 / 共享 | ✅ | JSONL 可移植共享包，导入换新 id 落到当前工作区 |
 
 ## 应用层
 
@@ -86,7 +90,7 @@
 | `@path` 文件引用 | ✅ | 越界/二进制/超大文件有保护 |
 | 图片 / PDF 附件 | ✅ | 聊天附件 + provider 多模态块 |
 | 项目记忆 CLAUDE.md / CLAW.md / AGENTS.md | 🟡 | 向上找到 git root；无 scoped rules |
-| 斜杠命令 | 🟡 | 28 个 vs claw-code ~60 |
+| 斜杠命令 | 🟡 | 35 个 vs claw-code ~75 |
 | `/model` `/effort` `/permissions` `/config` | ✅ | |
 | Git diff / commit | ✅ | |
 | Git branch / pr / issue | 🟡 | 分支、PR 草稿、gh 创建、issue 列表；无合并/审阅流 |
@@ -95,9 +99,9 @@
 | Provider fallback | ✅ | 失败后按顺序尝试 fallback 模型 |
 | doctor | ✅ | |
 | 技能 | ✅ | 发现、加载、安装、卸载 |
-| 插件 | 🟡 | 技能 + 命令 + hooks + shell 工具；无安装/更新/市场 |
+| 插件 | 🟡 | 技能 + 命令 + hooks + shell 工具；本地目录/git 安装、卸载、启用禁用；无市场与更新检查 |
 | 遥测 / 输出格式 | 🟡 | 可选 JSONL 遥测；无 CLI 输出格式（桌面端不适用） |
-| LSP | 🟡 | 诊断 / 定义 / 引用 / 悬停 / 工作区符号；无补全与 code action |
+| LSP | 🟡 | 诊断 / 定义 / 引用 / 悬停 / 工作区符号 / 补全 / 格式化建议 / code action；不直接落盘编辑 |
 | ACP / IDE 桥接 | ❌ | |
 | 自动更新 | ❌ | |
 
@@ -138,5 +142,9 @@
 | P9 | 运维面板（SSH/数据库/Redis/ES/Docker） | ✅ 已完成 |
 
 核心 agent 能力（引擎/工具/安全/模型/主界面）与运维面板已完成。
-剩余集中在：打包与自动更新、浏览器内置渲染、OpenAI 兼容层重试、
-MCP sampling、LSP 补全、会话导入/共享。
+工具层已补齐 TaskUpdate、RunTaskPacket、Sleep、SendUserMessage、Config、
+StructuredOutput、REPL、McpAuth；深度补齐了 Bash 六域校验、MCP 生命周期与
+sampling、LSP 补全/格式化/code action、OpenAI 兼容重试、插件安装卸载、
+会话共享导入、流停滞 nudge 与同模型重试。
+剩余集中在：打包与自动更新、浏览器内置渲染、MCP 通知生命周期与 OAuth 全流程、
+ACP/IDE 桥接、PowerShell/RemoteTrigger（平台相关）。

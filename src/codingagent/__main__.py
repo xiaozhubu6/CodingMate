@@ -11,8 +11,8 @@ from codingagent.app.settings import Settings
 
 
 def _ensure_ca_bundle() -> None:
-    """python.org macOS builds ship without a CA bundle; Flet's first-run
-    client download uses urllib and fails TLS verification without one."""
+    """python.org macOS builds ship without a CA bundle, so httpx TLS
+    verification to the model gateway fails unless one is provided."""
     if sys.platform != "darwin" or "SSL_CERT_FILE" in os.environ:
         return
     try:
@@ -23,8 +23,8 @@ def _ensure_ca_bundle() -> None:
 
 
 def _sanitize_proxy_env() -> None:
-    # httpx2（anthropic 的传输层）解析 NO_PROXY 里的 IPv6 字面量（如 [::1]）
-    # 会抛 InvalidURL 导致启动崩溃；剔除含冒号的条目，保留主机名/IPv4 绕过规则。
+    # httpx 解析 NO_PROXY 里的 IPv6 字面量（如 [::1]）会抛 InvalidURL
+    # 导致启动崩溃；剔除含冒号的条目，保留主机名/IPv4 绕过规则。
     for name in ("NO_PROXY", "no_proxy"):
         value = os.environ.get(name)
         if not value:
@@ -65,9 +65,9 @@ def main(argv: list[str] | None = None) -> int:
         print(doctor(settings, open_workspace(settings.workspace)))
         return 0
 
-    from codingagent.ui.app import run
+    from codingagent.server.runner import run
 
-    run(settings, mode=args.ui)
+    run(settings, mode="browser" if args.ui == "web" else "window")
     return 0
 
 

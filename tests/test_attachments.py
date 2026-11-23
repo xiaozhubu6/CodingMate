@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import base64
 from pathlib import Path
 
 import pytest
 
 from codingagent.app.attachments import AttachmentError, attachment_block, build_attachments
-from codingagent.models import Block, Message, ToolCall
-from codingagent.providers.anthropic import to_wire_messages as to_anthropic
+from codingagent.models import Block, Message
 from codingagent.providers.openai_compat import to_wire_messages as to_openai
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
@@ -53,20 +51,6 @@ def test_build_collects_errors(tmp_path: Path) -> None:
     assert len(errors) == 1
 
 
-def test_anthropic_encodes_attachment(tmp_path: Path) -> None:
-    path = tmp_path / "a.png"
-    path.write_bytes(PNG)
-    message = Message(
-        role="user",
-        blocks=[Block.text_block("look"), attachment_block(path)],
-    )
-    wire = to_anthropic([message])
-    image = wire[0]["content"][1]
-    assert image["type"] == "image"
-    assert image["source"]["media_type"] == "image/png"
-    assert image["source"]["data"] == base64.standard_b64encode(PNG).decode()
-
-
 def test_openai_encodes_image_data_url(tmp_path: Path) -> None:
     path = tmp_path / "a.png"
     path.write_bytes(PNG)
@@ -74,7 +58,7 @@ def test_openai_encodes_image_data_url(tmp_path: Path) -> None:
         role="user",
         blocks=[Block.text_block("look"), attachment_block(path)],
     )
-    wire = to_openai([message], reasoning_content=False)
+    wire = to_openai([message])
     content = wire[0]["content"]
     assert content[0] == {"type": "text", "text": "look"}
     assert content[1]["type"] == "image_url"
@@ -85,12 +69,5 @@ def test_openai_notes_unsupported_pdf(tmp_path: Path) -> None:
     path = tmp_path / "a.pdf"
     path.write_bytes(PDF)
     message = Message(role="user", blocks=[Block.text_block("read"), attachment_block(path)])
-    wire = to_openai([message], reasoning_content=False)
+    wire = to_openai([message])
     assert "不支持 PDF 附件" in wire[0]["content"]
-
-
-def test_missing_attachment_degrades_to_text(tmp_path: Path) -> None:
-    missing = Block(type="image", media_path=str(tmp_path / "gone.png"), media_type="image/png")
-    message = Message(role="user", blocks=[Block.text_block("x"), missing])
-    wire = to_anthropic([message])
-    assert "附件不可用" in wire[0]["content"][1]["text"]

@@ -305,3 +305,51 @@ class SessionStore:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(self.export_markdown(session), encoding="utf-8")
         return target
+
+    def portable_text(self, session: Session) -> str:
+        """JSONL bundle that another workspace can import back."""
+        lines = [json.dumps({"type": "meta", **session.to_dict()}, ensure_ascii=False)]
+        for message in session.messages:
+            lines.append(
+                json.dumps(
+                    {"type": "message", "message": message_to_dict(message)},
+                    ensure_ascii=False,
+                )
+            )
+        return "\n".join(lines) + "\n"
+
+    def share(self, session: Session, target: Path) -> Path:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(self.portable_text(session), encoding="utf-8")
+        return target
+
+    def import_session(self, workspace: Path, text: str, title: str = "") -> Session:
+        """Parse a portable bundle into a brand-new session under ``workspace``."""
+        meta: dict = {}
+        messages: list[Message] = []
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if entry.get("type") == "meta":
+                meta = entry
+            elif entry.get("type") == "message":
+                messages.append(message_from_dict(entry.get("message") or {}))
+        if not meta and not messages:
+            raise ValueError("文件里没有可导入的会话数据")
+        session = Session(
+            id=uuid.uuid4().hex[:12],
+            workspace=str(workspace.resolve()),
+            title=title or str(meta.get("title") or "导入的会话"),
+            created_at=time.time(),
+            messages=messages,
+            forked_from=str(meta.get("id") or ""),
+        )
+        self.save(session)
+        return session
+
+    def import_file(self, workspace: Path, path: Path) -> Session:
+        return self.import_session(workspace, path.read_text(encoding="utf-8"))

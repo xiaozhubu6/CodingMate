@@ -148,6 +148,9 @@ class LspClient:
                         "references": {},
                         "hover": {"contentFormat": ["markdown", "plaintext"]},
                         "publishDiagnostics": {},
+                        "completion": {"completionItem": {"snippetSupport": False}},
+                        "formatting": {},
+                        "codeAction": {"codeActionLiteralSupport": {}},
                     },
                     "workspace": {"symbol": {}},
                 },
@@ -271,6 +274,37 @@ class LspClient:
             "textDocument": {"uri": uri},
             "position": {"line": line, "character": character},
         }
+
+    def completion(self, path: Path, line: int, character: int) -> list[dict[str, Any]]:
+        result = self.request(
+            "textDocument/completion", self.position(path, line, character)
+        )
+        if isinstance(result, dict):  # CompletionList vs CompletionItem[]
+            result = result.get("items") or []
+        return result if isinstance(result, list) else []
+
+    def formatting(self, path: Path) -> list[dict[str, Any]]:
+        uri = self.did_open(path)
+        result = self.request(
+            "textDocument/formatting",
+            {"textDocument": {"uri": uri}, "options": {"tabSize": 4, "insertSpaces": True}},
+        )
+        return result if isinstance(result, list) else []
+
+    def code_actions(self, path: Path, line: int, character: int) -> list[dict[str, Any]]:
+        uri = self.did_open(path)
+        result = self.request(
+            "textDocument/codeAction",
+            {
+                "textDocument": {"uri": uri},
+                "range": {
+                    "start": {"line": line, "character": character},
+                    "end": {"line": line, "character": character},
+                },
+                "context": {"diagnostics": self._diagnostics.get(uri, [])},
+            },
+        )
+        return result if isinstance(result, list) else []
 
     def close(self) -> None:
         if self.process is None:

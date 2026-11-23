@@ -62,6 +62,27 @@ def test_mcp_reports_missing_config(tmp_path: Path) -> None:
     assert "mcp.json" in result.text
 
 
+def test_share_and_import_roundtrip(tmp_path: Path) -> None:
+    reg = registry(tmp_path)
+    reg.session.title = "要共享的会话"
+    reg.session.messages = [Message.user_text("上下文内容")]
+
+    shared = reg.run("/share bundle.jsonl")
+    assert shared is not None and shared.ok
+    bundle = tmp_path / "bundle.jsonl"
+    assert bundle.is_file()
+
+    imported = reg.run("/import bundle.jsonl")
+    assert imported is not None and imported.ok
+    assert reg.session.title == "要共享的会话"
+    assert reg.session.messages[0].text() == "上下文内容"
+
+
+def test_import_missing_file_is_reported(tmp_path: Path) -> None:
+    result = registry(tmp_path).run("/import nope.jsonl")
+    assert result is not None and not result.ok
+
+
 def test_skills_reports_empty_state(tmp_path: Path) -> None:
     result = registry(tmp_path).run("/skills")
     assert result is not None
@@ -70,26 +91,26 @@ def test_skills_reports_empty_state(tmp_path: Path) -> None:
 
 def test_model_switch_persists(tmp_path: Path) -> None:
     reg = registry(tmp_path)
-    result = reg.run("/model sonnet")
+    result = reg.run("/model qwen3-max")
     assert result is not None and result.ok
-    assert reg.settings.model == "sonnet"
-    assert reg.settings.resolved_model == "claude-sonnet-5-5"
+    assert reg.settings.model == "qwen3-max"
+    assert reg.settings.resolved_model == "qwen3-max"
     assert (tmp_path / "config.json").exists()
 
 
-def test_model_switch_to_grok_sets_provider(tmp_path: Path) -> None:
+def test_model_switch_updates_model_only(tmp_path: Path) -> None:
     reg = registry(tmp_path)
-    result = reg.run("/model grok")
+    result = reg.run("/model qwen3-max")
     assert result.ok
-    assert reg.settings.provider == "openai"
-    assert reg.settings.compat_profile == "xai"
-    assert reg.settings.resolved_model == "grok-3"
+    assert reg.settings.model == "qwen3-max"
+    assert reg.settings.resolved_model == "qwen3-max"
 
 
 def test_cost_includes_dollars(tmp_path: Path) -> None:
     from codingagent.models import Usage
 
     reg = registry(tmp_path)
+    reg.settings.model = "claude-opus-5-5"  # a model present in the static price table
     reg.session.usage = Usage(input_tokens=1000, output_tokens=1000)
     result = reg.run("/cost")
     assert "成本估算：$" in result.text

@@ -8,6 +8,8 @@ discoverable.
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -100,3 +102,66 @@ def list_lines(plugins: list[Plugin], enabled: list[str]) -> list[str]:
             f"（{counts}）({plugin.path})"
         )
     return lines
+
+
+def install(source: str, root: Path | None = None) -> Plugin:
+    """Install a plugin from a local directory or a git URL."""
+    root = root or PLUGINS_DIR
+    root.mkdir(parents=True, exist_ok=True)
+    if "://" in source or source.startswith("git@"):
+        return _install_git(source, root)
+    return _install_local(Path(source).expanduser().resolve(), root)
+
+
+def _safe_name(name: str) -> bool:
+    return bool(name) and all(ch.isalnum() or ch in "._-" for ch in name) and ".." not in name
+
+
+def _install_local(source: Path, root: Path) -> Plugin:
+    manifest = source / MANIFEST
+    if not manifest.is_file():
+        raise ValueError(f"{source} 里没有 {MANIFEST}")
+    plugin = load_manifest(manifest)
+    if plugin is None or not _safe_name(plugin.name):
+        raise ValueError(f"{manifest} 无法解析或插件名不合法")
+    target = root / plugin.name
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
+    return plugin
+
+
+def _install_git(url: str, root: Path) -> Plugin:
+    name = url.rstrip("/").split("/")[-1].removesuffix(".git")
+    if not _safe_name(name):
+        raise ValueError(f"无法从地址推断合法插件名：{url}")
+    target = root / name
+    if target.exists():
+        shutil.rmtree(target)
+    try:
+        subprocess.run(
+            ["git", "clone", "--depth", "1", url, str(target)],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        shutil.rmtree(target, ignore_errors=True)
+        raise ValueError(f"git clone 失败：{exc}") from exc
+    plugin = load_manifest(target / MANIFEST)
+    if plugin is None:
+        shutil.rmtree(target, ignore_errors=True)
+        raise ValueError(f"克隆下来的仓库缺少有效的 {MANIFEST}")
+    return plugin
+
+
+def uninstall(name: str, root: Path | None = None) -> bool:
+    if not _safe_name(name):
+        raise ValueError(f"插件名不合法：{name}")
+    root = root or PLUGINS_DIR
+    target = root / name
+    if not target.is_dir():
+        return False
+    shutil.rmtree(target)
+    return True

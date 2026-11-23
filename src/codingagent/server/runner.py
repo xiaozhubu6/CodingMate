@@ -1,0 +1,79 @@
+"""Process entry: start the local server and open the UI shell."""
+
+from __future__ import annotations
+
+import secrets
+import socket
+import threading
+import time
+import webbrowser
+from typing import Any
+
+from codingagent.app.settings import Settings
+from codingagent.server.api import create_app
+from codingagent.server.bridge import ServerBridge
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def start(settings: Settings) -> tuple[Any, ServerBridge, Any, str, str]:
+    """Build controller + server without blocking (tests and embedding)."""
+    import uvicorn
+
+    from codingagent.app.controller import AgentController
+
+    controller = AgentController(settings)
+    token = secrets.token_urlsafe(24)
+    port = _free_port()
+    bridge = ServerBridge(controller)
+    app = create_app(bridge, token)
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    # Wait for the socket (bounded; fail loudly instead of opening a dead URL).
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.02)
+    else:
+        raise RuntimeError("本地服务启动超时")
+    base_url = f"http://127.0.0.1:{port}"
+    return controller, bridge, server, base_url, token
+
+
+def _open_window(url: str) -> bool:
+    """Prefer a native pywebview window; return False when unavailable."""
+    try:
+        import webview  # type: ignore[import-not-found]
+    except ImportError:
+        return False
+    webview.create_window(
+        "CodeMate",
+        url,
+        width=1440,
+        height=900,
+        min_size=(1024, 700),
+    )
+    webview.start()
+    return True
+
+
+def run(settings: Settings, mode: str = "browser") -> None:
+    """Blocking entry used by the CLI. mode: browser | window."""
+    controller, _bridge, server, base_url, token = start(settings)
+    url = f"{base_url}/?token={token}"
+    try:
+        if mode == "window" and _open_window(url):
+            return  # window closed -> process exits
+        webbrowser.open(url)
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.should_exit = True
+        controller.shutdown()

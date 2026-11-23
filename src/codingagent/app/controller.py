@@ -20,15 +20,16 @@ from codingagent.engine.loop import Engine, TurnSummary
 from codingagent.engine.mcp_client import McpManager, load_mcp_config
 from codingagent.engine.memory_store import MemoryStore
 from codingagent.engine.session import Session, SessionStore
-from codingagent.models import Block
+from codingagent.models import Block, Message, ModelRequest, TextDelta
 from codingagent.providers.cache import PromptCache
-from codingagent.providers.registry import build_provider, provider_preset, resolve_model
+from codingagent.providers.registry import build_provider
 from codingagent.security.approval_tokens import ApprovalScope, ApprovalTokenStore
 from codingagent.security.policy import Policy
 from codingagent.security.policy_engine import PolicyEngine, parse_rules
 from codingagent.tools.ask import AskUserQuestionTool
 from codingagent.tools.mcp_adapter import McpToolAdapter
 from codingagent.tools.mcp_resources import (
+    McpAuthTool,
     McpGetPromptTool,
     McpListPromptsTool,
     McpListResourcesTool,
@@ -111,6 +112,7 @@ class AgentController:
         if not configs:
             return
         manager = McpManager(configs)
+        manager.sampling_handler = self._handle_mcp_sampling
         manager.start()
         self.mcp_errors.extend(manager.errors)
         self.mcp = manager
@@ -123,9 +125,37 @@ class AgentController:
             McpReadResourceTool(),
             McpListPromptsTool(),
             McpGetPromptTool(),
+            McpAuthTool(),
         ):
             self.registry.add(tool)
             self._mcp_tool_names.append(tool.name)
+
+    def _handle_mcp_sampling(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Answer a server-initiated sampling/createMessage using our provider."""
+        messages: list[Message] = []
+        for entry in params.get("messages") or []:
+            role = "assistant" if entry.get("role") == "assistant" else "user"
+            content = entry.get("content") or {}
+            text = content.get("text") if isinstance(content, dict) else str(content)
+            messages.append(Message(role=role, blocks=[Block.text_block(str(text or ""))]))
+        request = ModelRequest(
+            model=self.settings.resolved_model,
+            system=str(params.get("systemPrompt") or ""),
+            messages=messages,
+            max_tokens=int(params.get("maxTokens") or 4096),
+            thinking=False,
+            effort=None,
+        )
+        parts: list[str] = []
+        for event in self.engine.provider.stream(request):
+            if isinstance(event, TextDelta):
+                parts.append(event.text)
+        return {
+            "role": "assistant",
+            "content": {"type": "text", "text": "".join(parts)},
+            "model": self.settings.resolved_model,
+            "stopReason": "endTurn",
+        }
 
     def _register_plugin_tools(self) -> None:
         for name in self._plugin_tool_names:
@@ -157,20 +187,14 @@ class AgentController:
         return commands
 
     def _compatible_fallbacks(self) -> list[str]:
-        """Resolved fallback models that the configured provider can actually call."""
-        result: list[str] = []
+        """All models share one OpenAI-compatible endpoint, so every fallback works."""
+        seen: set[str] = set()
+        result = []
         for raw in self.settings.fallback_models:
-            model = resolve_model(raw)
-            preset = provider_preset(model)
-            if self.settings.provider == "anthropic":
-                if preset is None and model.startswith("claude-"):
-                    result.append(model)
-            elif (
-                self.settings.provider == "openai"
-                and preset is not None
-                and preset[1] == self.settings.compat_profile
-            ):
-                result.append(model)
+            name = raw.strip()
+            if name and name not in seen and name != self.settings.model:
+                seen.add(name)
+                result.append(name)
         return result
 
     def _build_engine(self) -> Engine:
@@ -187,12 +211,8 @@ class AgentController:
             self.registry.add(AskUserQuestionTool())
 
         provider = build_provider(
-            kind=self.settings.provider,
-            model=self.settings.resolved_model,
             api_key=self.settings.effective_api_key(),
-            auth_token=self.settings.effective_auth_token(),
             base_url=self.settings.effective_base_url(),
-            compat_profile=self.settings.compat_profile,
         )
         engine = Engine(
             provider,
@@ -374,6 +394,17 @@ class AgentController:
         if session is None:
             return None
         return self.store.export(session, target)
+
+    def share_session(self, target: Path) -> Path:
+        return self.store.share(self.session, target)
+
+    def import_session(self, path: Path, title: str = "") -> Session:
+        session = self.store.import_file(self.workspace, path)
+        if title:
+            session.title = title
+            self.store.save(session)
+        self.session = session
+        return session
 
     def todos(self) -> list[dict[str, str]]:
         return list(self.state.get("todos") or [])

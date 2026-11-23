@@ -10,7 +10,7 @@ from __future__ import annotations
 import subprocess
 from typing import Any
 
-from codingagent.security.bash_check import check_command
+from codingagent.security.bash_check import check_command, review_command
 from codingagent.security.sandbox import SandboxUnavailable, prepare
 from codingagent.tools.base import BaseTool, ToolContext, ToolResult, schema, truncate
 
@@ -41,6 +41,11 @@ class BashTool(BaseTool):
         if ctx.stopped():
             return ToolResult("已被用户中断", is_error=True)
 
+        review = review_command(command)
+        for warning in review.warnings:
+            if ctx.notify is not None:
+                ctx.notify(f"命令风险提示：{warning}")
+
         sandboxed = bool(ctx.state.get("sandbox"))
         try:
             argv, use_shell = prepare(command, ctx.workspace, sandboxed)
@@ -62,6 +67,8 @@ class BashTool(BaseTool):
             return ToolResult(f"命令无法执行：{exc}", is_error=True)
 
         parts = []
+        if review.warnings:
+            parts.append("[风险提示] " + "；".join(review.warnings))
         if proc.stdout.strip():
             parts.append(proc.stdout.rstrip())
         if proc.stderr.strip():

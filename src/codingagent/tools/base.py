@@ -21,6 +21,8 @@ class ToolContext:
     tools: Any = None
     ask_user: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     run_subagent: Callable[[str], str] | None = None
+    # Per-turn sink for tools that surface a message mid-execution.
+    notify: Callable[[str], None] | None = None
 
     def stopped(self) -> bool:
         return self.cancel.is_set()

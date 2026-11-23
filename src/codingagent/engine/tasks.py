@@ -19,6 +19,13 @@ MAX_OUTPUT = 200_000
 
 
 @dataclass
+class TaskNote:
+    at: float
+    text: str
+    status: str = ""
+
+
+@dataclass
 class Task:
     id: str
     command: str
@@ -28,6 +35,7 @@ class Task:
     started_at: float = field(default_factory=time.time)
     ended_at: float | None = None
     team_id: str = ""
+    notes: list[TaskNote] = field(default_factory=list)
     process: subprocess.Popen | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -51,6 +59,10 @@ class Task:
             "started_at": self.started_at,
             "ended_at": self.ended_at,
             "team_id": self.team_id,
+            "notes": [
+                {"at": note.at, "status": note.status, "text": note.text}
+                for note in self.notes
+            ],
         }
 
 
@@ -104,6 +116,19 @@ class TaskRegistry:
 
     def get(self, task_id: str) -> Task | None:
         return self._tasks.get(task_id)
+
+    def update(self, task_id: str, note: str, status: str = "") -> Task | None:
+        """Attach a progress note; optionally override the lifecycle status."""
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        with task.lock:
+            task.notes.append(
+                TaskNote(at=time.time(), text=note, status=status or task.status)
+            )
+            if status:
+                task.status = status
+        return task
 
     def list(self) -> list[Task]:
         with self._lock:
