@@ -133,8 +133,14 @@ Git 面板（分支/ahead·behind/改动列表/历史全部来自 `GET /api/git/
 `toggleStage`、`openDiffFor`（以 HEAD 版本为 diff 基线）、`Backend.call` 的 `git.*`
 分支由 app-live.js 接管；`/api/git/*` 全部复用 `app/git_ops.py`，与斜杠命令同一份
 仓库状态，回合结束后自动刷新）、
-内置浏览器（本地地址走真实 iframe；外部地址经 `POST /api/browser/fetch` 由后端 httpx
-抓取并提取标题/正文，2MB 上限，失败如实展示不伪造；收藏种子在 Live 启动时清空）、
+内置浏览器（localhost/127.0.0.1/::1 走真实 iframe 直连本地开发服务器，外部地址经
+`POST /api/browser/fetch` 由后端 httpx 抓取、stdlib HTMLParser 提取标题/正文，
+2MB/200KB 正文上限，非 HTML 资源如实标注「无可提取正文」，失败只显示错误+重试、
+不伪造内容；`file:` 地址复用 `/api/files/content` 渲染真实工作区文件；外部抓取正文
+通过现有「加入 AI 上下文 / 发送给 AI」入会话；macOS 系统代理无法回连 loopback，
+私有地址强制 `trust_env=False` 绕过代理、公网地址仍走系统代理；每标签单调序号丢弃
+过期异步渲染；侧栏硬编码「本地预览」段与收藏/`FILE_CONTENT` 种子在 Live 启动时清空；
+仅浏览器式交互（点击/表单/登录态）不支持）、
 macOS 沙箱开关（设置页；`GET/POST /api/sandbox` 双写运行态与 config.json，即时生效
 并持久化，平台不支持时置灰；Config 工具的 sandbox 键同步修到顶层 state）。
 
@@ -142,14 +148,18 @@ macOS 沙箱开关（设置页；`GET/POST /api/sandbox` 双写运行态与 conf
 
 统计口径（可在 `server/web/index.html` 复核）：
 
-- `demoToast(...)` 假操作触发点 **14 处**（定义行 1152 不计）；其中 Git 3 处、
-  集成页模型卡 2 处、设置开关 4 处中的沙箱 1 处在 Live 下已被 app-live.js 短路，
-  实际还能触发的假操作约 8 处
-- `Backend.call(...)` 假端点 **7 个 / 9 处调用**（`model.test` 有 2 处；`S.backendUrl`
-  为空时统一走 `demoResult()` 返回硬编码结果。Live 下 `S.backendUrl=location.origin`
-  且 `git.*` 已被替换为真实 `/api/git/*`，`model.test` 也被设置/集成页接管，
-  实际仍回退 Demo 的只有 `docker.action`、`connection.test`、`mcp.restart`、
-  `checkpoint.restore` 4 个）
+- `demoToast(...)` 假操作触发点 **14 处**（不计 `const demoToast=` 定义行）。
+  Live 下已不可达 8 处：Git 3 处（提交改走真实 hash 分支、`branchMenu` 被整体接管）、
+  集成页模型卡 2 处（models 分类的原型 `.int-grid` 被 app-live.js 移除）、
+  首次引导 2 处（向导在 Live 隐藏）、沙箱开关 1 处（真实落盘）。
+  仍可触发的假操作 6 处调用点：分支会话、检查点恢复、Docker 操作、连接测试、连接创建、MCP 重启；
+  其中设置开关那一行由 4 个开关共用，除沙箱外仍有 3 个按实例触发假提示。
+- `Backend.call(...)` 假端点 **7 个 / 8 处调用**（`model.test` 有 2 处；`S.backendUrl`
+  为空时统一走 `demoResult()` 返回硬编码结果。Live 下 `git.*` 已被 app-live.js 改打真实
+  `/api/git/*`，两处 `model.test` 分别因 models 分类卡片重建与首次引导隐藏而不可达），
+  实际仍回退 Demo 的是 `docker.action`、`connection.test`、`mcp.restart`、
+  `checkpoint.restore`、`approval.decide` 5 个（最后者仅 Plan tab 旧入口，
+  对话流里的审批卡走 `/api/approvals/{id}/decide` 已 Live）
 - 非空种子假数据集合 **13 个**（`S.connections/mcp/providers/plugins/skills/hooks/
   tasks/terminals/logs/outputLogs/tokens/context/docker` 等）
 - 早期 roadmap 的「59 处」是更宽口径（含每个种子条目）；当前以上述三类可 grep 的
@@ -161,14 +171,14 @@ macOS 沙箱开关（设置页；`GET/POST /api/sandbox` 双写运行态与 conf
 | **AI Assistant** | 会话分支（fork）、Plan 批准门、Context/Activity 面板、原型 Plan 卡内的审批回传 | demoToast 1 处（分支会话）；`approval.decide` 假端点（对话流里的真实审批卡已 Live，此为 Plan tab 旧入口）；`S.context`、`S.activity` 种子 | 会话主链路已 Live；fork_session、计划模式有，门控/快照待包 | M7（fork 随 M7） |
 | **Runtime** | 终端会话（新建/关闭/seed 输出）、后台任务列表、输出频道日志（uvicorn/agent/git） | `S.terminals`、`S.tasks`、`S.logs`、`S.outputLogs` 4 个种子集合；终端按钮 demo | engine 后台 Bash、tasks 注册表有；缺任务输出 SSE 通道，真 PTY 二期 | M4 |
 | **Browser** | （已 Live，不在 Mock 列表）本地 iframe 渲染 localhost，外部页走 `/api/browser/fetch` 真抓取；仅浏览器式交互（点击/表单/登录态）不支持 | — | `server/browser_fetch.py` httpx + 正文提取已接端点 | 已完成 |
-| **Integrations** | Docker 容器/镜像操作、连接（SSH/MySQL/Redis/ES）测试与增删、MCP 重启、多 provider 卡片与 Key 保存、Skills/Plugins/Hooks 开关 | demoToast 6 处；`docker.action`、`connection.test`、`mcp.restart`、`model.test` 假端点；`S.connections/mcp/providers/plugins/skills/hooks/docker` 7 个种子集合 | `app/ops/*` 全套现成、McpManager/skills/plugins store 有；缺 HTTP 端点与 0600 凭据存储接线 | M5、M6 |
+| **Integrations** | Docker 容器/镜像操作、连接（SSH/MySQL/Redis/ES）测试与增删、MCP 重启、Skills/Plugins/Hooks 开关 | demoToast 6 处；`docker.action`、`connection.test`、`mcp.restart` 假端点（原型的 `model.test`/Key 保存卡片在 models 分类已被真实卡片替换，Live 下不可达）；`S.connections/mcp/providers/plugins/skills/hooks/docker` 7 个种子集合 | `app/ops/*` 全套现成、McpManager/skills/plugins store 有；缺 HTTP 端点与 0600 凭据存储接线 | M5、M6 |
 | **设置** | 首次引导（firstrun 环境自检/跳过）、Parity 自检页、缓存/遥测/prompt cache 三个开关仅本地态不持久化 | demoToast 2 处（firstrun）；`renderParityTab`、`renderDocTab` 静态页 | 模型/Key/权限/沙箱已 Live；其余偏好字段 Settings 已有部分 | 穿插 M5–M7 |
 
 **Live 边界说明**：`app-live.js` 无 `?token=` 时整体 no-op，原型仍可纯 Demo 运行；
 Live 模式下未接管的功能继续走原型假数据并带「Demo 模拟 ·」前缀，不会伪装成真实结果。
 当前 app-live.js 接管 18 个原型符号（`rg '^[A-Za-z_$]+(\.[a-z]+)? = (async )?function'`
-可复核），后端注册 35 个 `/api/*` 路由（含 9 个 `/api/git/*`、`/api/browser/fetch`、
-`/api/sandbox`）。
+可复核，得 19 行是因为 `renderSettingsTab` 分两段链式接管），后端注册 35 个 `/api/*` 路由
+（含 9 个 `/api/git/*`、8 个 `/api/sessions*`、`/api/browser/fetch`、`/api/sandbox`）。
 
 ## 7. 打包
 

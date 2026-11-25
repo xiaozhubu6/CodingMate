@@ -332,6 +332,37 @@ def test_browser_fetch_endpoint(client) -> None:
         assert r.status_code == 400
 
 
+def test_browser_fetch_bypasses_proxy_for_private_hosts(monkeypatch) -> None:
+    """System/macOS proxies cannot reach loopback; private hosts force trust_env off."""
+    import asyncio
+
+    import httpx
+
+    from codingagent.server import browser_fetch
+
+    seen: list[bool] = []
+    real_client = httpx.AsyncClient
+
+    class RecordingClient(real_client):
+        def __init__(self, *args, **kwargs):
+            seen.append(kwargs["trust_env"])
+            super().__init__(*args, **kwargs)
+
+        async def send(self, request, **kwargs):  # never touch the network
+            raise httpx.ConnectError("stubbed")
+
+    monkeypatch.setattr(browser_fetch.httpx, "AsyncClient", RecordingClient)
+
+    for url in ("http://127.0.0.1:1/x", "http://localhost:1/x", "https://10.0.0.1/"):
+        with pytest.raises(browser_fetch.FetchError):
+            asyncio.run(browser_fetch.fetch_page(url))
+    assert seen == [False, False, False]  # loopback/private: proxy bypassed
+
+    with pytest.raises(browser_fetch.FetchError):
+        asyncio.run(browser_fetch.fetch_page("https://example.com/"))
+    assert seen[-1] is True  # public host: system proxy honored
+
+
 def test_sandbox_toggle_persists_to_state_and_settings(client, monkeypatch) -> None:
     from codingagent.server import api as api_mod
 

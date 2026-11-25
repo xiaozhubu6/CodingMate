@@ -3,12 +3,13 @@
 小型电商 API 示例：FastAPI + Redis 缓存 + MySQL 持久层。
 
 ## 本地运行
-help
+
 ```bash
 docker compose up -d redis
 uvicorn app.main:app --reload
 pytest tests/ -q
 ```
+
 
 ## 已知问题
 

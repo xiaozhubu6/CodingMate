@@ -1141,17 +1141,24 @@ async function liveBrowserHttp(v, t, seq) {
     });
   } catch (e) {
     if (seq !== t._liveSeq) return;
-    const s = v.querySelector("#bm-status");
-    if (s) {
-      s.innerHTML = "";
-      const msg = document.createElement("div");
-      msg.textContent = "抓取失败：" + e.message;
-      const retry = document.createElement("button");
-      retry.className = "mini-btn primary";
-      retry.textContent = "重试";
-      retry.onclick = () => renderBrowserTab(t);
-      s.append(msg, retry);
+    let s = v.querySelector("#bm-status");
+    if (!s) { // 本地 iframe 分支没有预置状态节点，抓正文失败时补一个
+      s = document.createElement("div");
+      s.className = "bm-status";
+      s.id = "bm-status";
+      v.appendChild(s);
     }
+    s.innerHTML = "";
+    const detail = e.message.replace(/^抓取失败：/, ""); // 后端 detail 自带前缀，本地提示只留异常名
+    const msg = document.createElement("div");
+    msg.textContent = local
+      ? "正文抓取失败：" + detail + "（本地页面本身仍在上方 iframe 中）"
+      : e.message; // 后端 detail 已带「抓取失败：」前缀
+    const retry = document.createElement("button");
+    retry.className = "mini-btn primary";
+    retry.textContent = "重试";
+    retry.onclick = () => renderBrowserTab(t);
+    s.append(msg, retry);
     return;
   }
   if (seq !== t._liveSeq) return; // 新一次渲染已开始，丢弃过期响应
@@ -1213,7 +1220,10 @@ renderBrowserTab = function (t) {
   addr.querySelector("input").addEventListener("keydown", e => {
     if (e.key !== "Enter") return;
     let u = e.currentTarget.value.trim();
-    if (u && !/^(https?:|file:|about:)/.test(u)) u = "https://" + u;
+    if (u && !/^(https?:|file:|about:)/.test(u)) {
+      // 裸地址的本地服务器几乎都是 http；公网默认 https。
+      u = (BROWSER_LOCAL.test("http://" + u) ? "http://" : "https://") + u;
+    }
     t.history = t.history.slice(0, t.hi + 1);
     t.history.push(u); t.hi++; t.url = u;
     t.title = browserTitle(u);
@@ -1394,6 +1404,9 @@ renderOutputPanel = function () {
 };
 
 /* ---- 启动：拉真实工作区 ---- */
+// 原型给 FILE_CONTENT 灌了 fastapi-shop 种子；不清掉的话，同名真实文件
+// （README.md、app/main.py…）会永远命中种子，/api/files/content 拉不到。
+for (const k of Object.keys(FILE_CONTENT)) delete FILE_CONTENT[k];
 loadTree().catch(e => toast("文件树加载失败：" + e.message, "err"));
 loadGitStatus().catch(e => toast("Git 状态加载失败：" + e.message, "err"));
 api("/api/state")

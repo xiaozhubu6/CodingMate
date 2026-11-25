@@ -2,18 +2,22 @@
 
 > 配套文档：`ui-contract.md`（架构契约）。本文只回答一个问题：
 > 应用里哪些是真的、哪些是原型假数据，以及按什么顺序把假的变真、把无用的删掉。
-> 统计基准：2026-11-23 代码，后端 296 个单测通过。
+> 统计基准：2026-11-25 代码，后端 322 个单测通过（引用已废弃 `codingagent.ui` 的 3 个陈旧测试
+> 与 redis/ssh 缺依赖测试不计入，见第 5 节阶段 0）。
 
 ## 1. 为什么"看起来很多是假的"——根因
 
-前端不是从零写的，而是把一个**纯演示原型 `index.html`（3741 行，内置 67 处 Demo 标记和静态假数据）**
-用一个 472 行的适配层 `app-live.js` 局部"接活"。接活方式是 monkey-patch 原型的全局渲染函数：
+前端不是从零写的，而是把一个**纯演示原型 `index.html`（3747 行，内置 18 处「Demo 模拟」前缀/`demo-tag`
+徽标与静态假数据）**用一个 1432 行的适配层 `app-live.js` 局部"接活"。接活方式是 monkey-patch 原型的全局渲染函数：
 
 - 带 `?token=` 启动时 `app-live.js` 生效（Live 模式）；无 token 时整个文件 no-op，页面是纯 Demo。
-- 适配层目前只重写了 4 个渲染器：`renderSettingsTab`、`renderIntegrationsTab`（仅模型分类）、
-  `renderFileTab`、`renderTabView`（仅 preview 分流）。
-- 原型里其余所有 Tab 仍读取内置静态对象 `S`（假 git 历史、假 problems、假连接、假 review 结论），
-  并通过一个不存在的 `Backend.call(...)` 走假成功流程。这类假调用共 9 处、7 种。
+- 适配层已接管 18 个原型符号：`renderSidebar`、`renderSettingsTab`、`renderIntegrationsTab`（仅模型分类）、
+  `renderFileTab`、`renderTabView`（仅 preview 分流）、`renderBrowserTab`、`renderOutputPanel`、
+  `toggleStage`、`openDiffFor`、`branchMenu`、`Backend.call`（仅 `git.*`）等，
+  完整清单见 `ui-contract.md` 第 6 节；未被接管的渲染器仍读静态 `S`。
+- 原型里其余所有 Tab 仍读取内置静态对象 `S`（假 problems、假连接、假 review 结论；
+  假 git 历史与假 git 改动列表已于 2026-11-25 接活），
+  并通过一个不存在的 `Backend.call(...)` 走假成功流程。这类假调用共 8 处、7 种端点。
 
 结论：**假的不是后端，后端能力大多真实且有测试；假的是"后端能力没有 HTTP 端点，前端够不着，
 于是原型继续显示静态数据"。** 这是一个接口断层问题，不是能力缺失问题。
@@ -45,7 +49,8 @@
 | 运维 Docker | app/ops/docker | 容器/镜像、日志、启停删除 | 无 |
 | 连接管理 | app/ops/store | ConnectionProfile 持久化增删改查 | 无 |
 
-一句话：**除了对话主链路，其余 14 个能力域全部没有对前端开口。**
+一句话：**对话主链路、文件、模型、权限、沙箱、工作区、会话、Git、内置浏览器已对前端开口；
+其余 13 个能力域（技能/插件、后台任务、Worker/Cron、记忆、MCP、LSP、成本、五类运维目标、连接管理）仍没有端点。**
 
 ## 3. 前端面板三类状态盘点
 
@@ -72,7 +77,7 @@ Git Source Control（真实改动列表/暂存/提交 hash/分支切换）、
 | 面板/元素 | 假数据来源 | 后端是否有能力支撑 | 处置 |
 |---|---|---|---|
 | Review 代码评审 Tab | `S.review`（63 处引用，假评审结论） | 无独立评审引擎，可由 agent 回合产出 | 改造为"发起一次评审 agent 任务"，否则删除入口 |
-| Diff/Changes 工作台 | `S.git.changes/history` 假 git 数据 | 有 git_ops | 接活（高价值，写项目必备） |
+| Diff/Changes 工作台 | ~~`S.git.changes/history` 假 git 数据~~ 已接活（2026-11-25：改动/暂存/历史/分支来自 `GET /api/git/status`，diff 基线取 HEAD 版本） | 有 git_ops + 9 个 `/api/git/*` | 已完成；hunk 级接受/拒绝仍缺（只读 diff，落盘归 roadmap M7） |
 | Problems 面板 | `S.problems` 假 LSP 诊断 | 有 lsp_client | 接活 |
 | Checkpoints 检查点 | `S.checkpoints` + 假 checkpoint.restore | 有 session fork/rewind | 映射到 rewind 接活 |
 | Docker Tab | 假容器 + 假 docker.action | 有 ops/docker | 接活 |
@@ -82,18 +87,23 @@ Git Source Control（真实改动列表/暂存/提交 hash/分支切换）、
 | Browser Tab | ~~书签 + 系统浏览器~~ 已接活：本地 iframe 真实预览，外部页走 `/api/browser/fetch` 抓取正文 | server/browser_fetch.py | 已完成（2026-11-25）；浏览器式交互（点击/表单/登录态）不支持，不在规划内 |
 | Doc Tab | 假文档列表 | 无 | 删除或改为打开工作区 README |
 | 首次启动向导 | 假 provider 选择、假 model.test | Live 模式已隐藏 | 从原型中物理移除 |
-| 9 处 Backend.call | model.test/mcp.restart/git.commit/docker.action/connection.test/checkpoint.restore/approval.decide | 部分有 | 逐个替换为真实 fetch 或删除 |
+| 8 处 Backend.call（7 种端点） | model.test/mcp.restart/git.commit/docker.action/connection.test/checkpoint.restore/approval.decide | `git.commit`、`model.test` 已真实（2026-11-25），其余 5 个后端有能力但缺端点 | 剩 5 个逐个替换为真实 fetch 或删除 |
 
 ## 4. 缺失 HTTP 端点规划（按域）
 
 统一约定：全部挂 `/api/` 前缀、复用现有 `require_token` 鉴权与 `bridge.running` 锁；
 写操作经 controller 落到既有 app/engine 函数，不在路由层写业务逻辑。
 
-- 会话：`GET /api/sessions/search?q=`、`POST /api/sessions/{id}/load`、
-  `POST /api/sessions/{id}/fork`、`POST /api/sessions/{id}/rewind`、
-  `PUT /api/sessions/{id}/rename`、`GET /api/sessions/{id}/share`、`POST /api/sessions/import`
-- Git：`GET /api/git/status`、`GET /api/git/diff`、`GET /api/git/log`、
-  `GET /api/git/branches`、`POST /api/git/branch`、`POST /api/git/commit`
+- 会话：✅ 已交付 8 个（2026-11-25）——`POST/GET /api/sessions`（新建/列表）、`GET /api/sessions/search`、
+  `GET /api/sessions/{id}`、`POST /api/sessions/{id}/load`、`/rename`（落地为 POST，非规划里的 PUT）、
+  `/delete`、`GET /api/sessions/{id}/export`。
+  仍缺：`POST /api/sessions/{id}/fork`、`POST /api/sessions/{id}/rewind`、`GET /api/sessions/{id}/share`、
+  `POST /api/sessions/import`（rewind 是检查点接活的前置，归 roadmap M7）
+- Git：✅ 已交付 9 个（2026-11-25）——`GET /api/git/status`、`GET /api/git/diff`、
+  `GET /api/git/head`、`GET /api/git/log`、`GET /api/git/branches`、
+  `POST /api/git/stage`、`POST /api/git/commit`、`POST /api/git/branches`、`POST /api/git/switch`。
+  规划里的 `POST /api/git/branch` 落地为 `POST /api/git/branches`（body `{name, checkout}`），
+  另加 `head`（diff 基线）与 `stage`（暂存/取消暂存）两个。
 - 任务：`GET /api/tasks`、`GET /api/tasks/{id}/output`、`POST /api/tasks/{id}/stop`
 - Worker/Cron：`GET /api/workers`、`GET /api/cron`、`POST /api/cron`、`DELETE /api/cron/{id}`
 - 记忆：`GET /api/memory`、`POST /api/memory`
@@ -124,12 +134,16 @@ Git Source Control（真实改动列表/暂存/提交 hash/分支切换）、
 
 目标：在应用内不借助外部终端就能完成"改代码-看 diff-看问题-提交"。
 
-- 后端：开 Git 六端点、LSP 诊断端点、会话历史恢复/搜索端点。
-- 前端：接管 Diff/Changes 工作台吃真实 git 数据；Problems 面板接 LSP；
-  会话侧栏接历史列表/搜索/恢复；移除这几处的 `S.git`、`S.problems` 假数据。
+- 后端：Git 九端点 ✅（2026-11-25）、会话历史恢复/搜索/重命名/删除/导出端点 ✅（2026-11-25）、
+  LSP 诊断端点待做。
+- 前端：Diff/Changes 工作台吃真实 git 数据 ✅（改动列表、HEAD 基线 diff、暂存、提交 hash、分支菜单）；
+  会话侧栏接历史列表/搜索/恢复 ✅；`S.git` 在 Live 下已被 `/api/git/status` 覆盖、
+  非仓库时空状态改为真实提示；Problems 面板接 LSP 与 `S.problems` 假数据清理待做。
 - 测试：每个端点一个 FastAPI TestClient 用例（参照现有 test_server_bridge.py）。
-- 验收：在一个真实 git 仓库里改文件，Diff 面板显示真实变更，提交后历史刷新，
-  Problems 显示语言服务器真实诊断。
+  Git 侧已交付 `tests/test_git_api.py`（11 例，含越界 403、非仓库 409、空暂存区 400、运行中改分支 409）
+  与 `tests/test_git_ops.py` 新增 6 例结构化输出用例。
+- 验收：在一个真实 git 仓库里改文件，Diff 面板显示真实变更，提交后历史刷新 ✅（已达成）；
+  Problems 显示语言服务器真实诊断（待做）。
 
 ### 阶段 2：后台任务与检查点（1-2 天）
 
@@ -186,7 +200,7 @@ Git Source Control（真实改动列表/暂存/提交 hash/分支切换）、
 ## 8. 工作量与风险
 
 - 净工作量约 12-17 个工作日，阶段 1 和阶段 3 占一半，也是价值最高的两段。
-- 主要风险在前端：index.html 是 3741 行单文件原型，函数耦合全局 `S`。
+- 主要风险在前端：index.html 是 3747 行单文件原型，函数耦合全局 `S`。
   建议每接管一个面板就把对应静态数据删除，避免长期双轨；
   当接活面板超过一半时，评估将 app-live.js 的接管逻辑沉淀为独立模块，而非继续 monkey-patch。
 - 后端风险低：所有待开端点的服务层都已存在且有单测，本质是"加一层 HTTP 适配器"，

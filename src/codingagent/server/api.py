@@ -210,6 +210,7 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
     @app.get("/api/git/status", dependencies=[auth])
     async def git_status() -> dict[str, Any]:
         return await _git_call(git_ops.status_payload, ws())
+
     @app.get("/api/git/diff", dependencies=[auth])
     async def git_diff(path: str = "", base: str = "", staged: bool = False) -> dict[str, Any]:
         try:
@@ -228,8 +229,7 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
 
     @app.get("/api/git/log", dependencies=[auth])
     async def git_log(limit: int = 20) -> dict[str, Any]:
-        if not await _git_call(git_ops.is_repository, ws()):
-            return {"history": []}
+        # log_rows 在非仓库/无提交时本身就是空列表，不必先探一次
         return {"history": await _git_call(git_ops.log_rows, ws(), limit)}
 
     @app.get("/api/git/branches", dependencies=[auth])
