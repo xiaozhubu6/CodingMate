@@ -26,9 +26,11 @@
 | 文件 | tools/files, server/api | 树、读、写 | 有（files/tree、files/content） |
 | 模型配置 | providers, settings | 单一 OpenAI 兼容，base_url/model/api_key | 有（model 三个端点） |
 | 权限 | security/policy | 三级模式、审批队列 | 有（permission-mode、approvals） |
+| 沙箱 | security/sandbox | macOS sandbox-exec 工作区外写屏障，Bash/任务/插件共用 | 有（GET/POST /api/sandbox，2026-11-25 接通） |
 | 工作区 | app/workspace | 切换、原生目录选择 | 有（workspace、workspace/pick） |
-| 会话 | engine/session | JSONL、fork、rewind、share/import、搜索 | 部分（仅 sessions 列表/新建，无恢复/搜索/分享端点） |
-| Git | app/git_ops, tools/git | status/diff/log/show/blame、branch、commit、PR 草稿 | 无 |
+| 会话 | engine/session | JSONL、fork、rewind、share/import、搜索 | 大部分有（列表/搜索/详情/load/重命名/删除/导出，2026-11-25 接通；fork/rewind 端点仍缺） |
+| Git | app/git_ops, tools/git | status/diff/log/head、branch、stage、commit、switch | 有（9 个 `/api/git/*`，2026-11-25 接通） |
+| 内置浏览器 | server/browser_fetch.py | 本地 iframe 预览；外部页后端 httpx 抓取 + 正文提取（2MB 上限） | 有（`/api/browser/fetch`，2026-11-25 接通） |
 | 技能/插件 | app/skills, app/plugins | 发现、安装、卸载、启用、hooks | 无 |
 | 后台任务 | engine/tasks | 起停、输出、TaskUpdate、RunTaskPacket | 无 |
 | Worker/Team/Cron | engine/workers, cron | 状态机、恢复配方、定时任务 | 无 |
@@ -50,15 +52,20 @@
 ### 3.1 已接活（真实后端）
 
 聊天流与工具卡片、审批弹窗、文件树/文件编辑/预览、模型与 Key 设置、权限模式切换、
-工作区切换、会话新建。这些走 `app-live.js` 的真实 `fetch` 和 SSE。
+macOS 沙箱开关（设置页，真实落盘 + 运行态即时生效，平台不支持时置灰）、
+会话管理全套（侧栏列表/防抖搜索/恢复历史消息/重命名/删除/Markdown 导出，回合结束自动刷新）、
+Git Source Control（真实改动列表/暂存/提交 hash/分支切换）、
+内置浏览器（本地真实 iframe + 外部页 `/api/browser/fetch` 真抓取，收藏种子 Live 启动清空）、
+工作区切换。这些走 `app-live.js` 的真实 `fetch` 和 SSE。
 
 ### 3.2 半接活（UI 存在，数据是静态或断的）
 
 | 面板 | 现状 | 缺什么 |
 |---|---|---|
-| 会话侧栏 | 只能新建/切换当前会话 | 恢复历史、搜索、fork/rewind、重命名、分享/导入的端点与按钮接线 |
 | 集成页 MCP/插件/技能分类 | 渲染空数组或假卡片 | 对应 GET 端点 + 安装/启用操作 |
 | 模型成本显示 | 只吃 SSE 实时 usage | 累计成本、历史用量端点 |
+
+> 会话侧栏已于 2026-11-25 整体接活（恢复/搜索/重命名/删除/导出），移出本表。
 
 ### 3.3 纯 Demo（静态假数据或假 Backend.call），需要二选一：接活或删除
 
@@ -72,7 +79,7 @@
 | Runtime/终端/任务 | `S.tasks/terminals` 空壳 + 假数据 | 有 engine/tasks | 接后台任务，终端模拟器单列评估 |
 | Integrations 基础设施/数据库分类 | `S.connections` 假连接 | 有 ops 全套 + ConnectionStore | 接活（运维面板差异化卖点，优先） |
 | Parity Tab | 静态 Roadmap 文案 | 无 | 删除（开发文档不该出现在产品里） |
-| Browser Tab | 书签 + 系统浏览器 | 仅能跳外部浏览器 | 保留"外部打开"，删除内置渲染假壳 |
+| Browser Tab | ~~书签 + 系统浏览器~~ 已接活：本地 iframe 真实预览，外部页走 `/api/browser/fetch` 抓取正文 | server/browser_fetch.py | 已完成（2026-11-25）；浏览器式交互（点击/表单/登录态）不支持，不在规划内 |
 | Doc Tab | 假文档列表 | 无 | 删除或改为打开工作区 README |
 | 首次启动向导 | 假 provider 选择、假 model.test | Live 模式已隐藏 | 从原型中物理移除 |
 | 9 处 Backend.call | model.test/mcp.restart/git.commit/docker.action/connection.test/checkpoint.restore/approval.decide | 部分有 | 逐个替换为真实 fetch 或删除 |
@@ -112,6 +119,9 @@
 
 ### 阶段 1：写项目主链路闭环（2-3 天，最高优先级）
 
+> 进度（2026-11-25）：Git 九端点 + 会话恢复/搜索/重命名/删除/导出已完成并接活；
+> LSP 诊断端点与 Problems 面板仍待做。
+
 目标：在应用内不借助外部终端就能完成"改代码-看 diff-看问题-提交"。
 
 - 后端：开 Git 六端点、LSP 诊断端点、会话历史恢复/搜索端点。
@@ -146,7 +156,8 @@
 
 ### 阶段 5：边缘面板裁剪与成本（1-2 天）
 
-- Parity、Doc、Browser 内置假壳、首次启动向导：物理删除或降级为真实的简单实现。
+- Parity、Doc、首次启动向导：物理删除或降级为真实的简单实现。
+- Browser 内置假壳已拆除（2026-11-25，见 3.3 表），本项不再适用。
 - Review Tab：改为向当前会话发送一条评审指令（复用 agent），不做独立引擎。
 - 成本：开 usage/cost 端点，替换静态 tokensUsed。
 - 验收：全局搜索 `Backend.call`、`demoToast`、`S.providers` 等原型残留为零（或仅剩明确标注的静态资源）。

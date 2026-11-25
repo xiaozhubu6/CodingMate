@@ -52,6 +52,9 @@ def _open_window(url: str) -> bool:
         import webview  # type: ignore[import-not-found]
     except ImportError:
         return False
+    # WKWebView cancels blob/attachment downloads unless explicitly allowed;
+    # session export relies on the native save panel this unlocks.
+    webview.settings["ALLOW_DOWNLOADS"] = True
     webview.create_window(
         "CodeMate",
         url,

@@ -59,15 +59,21 @@ class ConfigTool(BaseTool):
     )
 
     def execute(self, args: dict[str, Any], ctx: ToolContext) -> ToolResult:
-        config = ctx.state.setdefault("config", {})
         if not args:
-            return ToolResult(json.dumps(dict(config), ensure_ascii=False, indent=2))
+            view = dict(ctx.state.get("config", {}))
+            view["sandbox"] = bool(ctx.state.get("sandbox"))
+            return ToolResult(json.dumps(view, ensure_ascii=False, indent=2))
         key = str(args["key"])
         if key not in CONFIG_KEYS:
             return ToolResult(f"不允许修改的配置键：{key}", is_error=True)
-        config[key] = args.get("value")
+        value = args.get("value")
+        # Bash/后台任务/插件工具从顶层 state 读 sandbox，写进 config 子表不会生效
+        if key == "sandbox":
+            ctx.state["sandbox"] = bool(value)
+        else:
+            ctx.state.setdefault("config", {})[key] = value
         return ToolResult(
-            json.dumps({"key": key, "value": config[key]}, ensure_ascii=False)
+            json.dumps({"key": key, "value": value}, ensure_ascii=False)
         )
 
 

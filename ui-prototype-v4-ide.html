@@ -720,7 +720,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <aside id="ai">
       <div id="ai-head">
         <div class="row1">
-          <span class="avatar" style="width:20px;height:20px;border-radius:6px"><img id="ai-codey" class="codey-av" src="assets/mascot/expr-idle.png" alt="Codey"></span>
+          <span class="avatar" style="width:20px;height:20px;border-radius:6px"><img id="ai-codey" class="codey-av" src="assets/mascot/buck/png/20/idle.png" alt="Codey"></span>
           <span id="ai-title" class="grow">修复 Redis 连接问题</span>
           <button class="icon-btn" id="ai-new" aria-label="新建会话" data-ic="plus"></button>
           <button class="icon-btn" id="ai-more" aria-label="会话更多操作" data-ic="dots"></button>
@@ -763,7 +763,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <span class="sb-item click" id="st-branch"><span data-ic="branch"></span><span id="st-branch-name">fix/redis-conn</span></span>
     <span class="sb-item click" id="st-sync"><span data-ic="sync"></span><span id="st-sync-txt">0↓ 2↑</span></span>
     <span class="sb-item click" id="st-problems"><span data-ic="err"></span><span id="st-problems-n">2</span><span data-ic="warn"></span><span id="st-warn-n">1</span></span>
-    <span class="sb-item" id="st-agent"><img id="st-codey" class="codey-av" src="assets/mascot/expr-idle.png" alt=""><span id="st-agent-label">Idle</span></span>
+    <span class="sb-item" id="st-agent"><img id="st-codey" class="codey-av" src="assets/mascot/buck/png/20/idle.png" alt=""><span id="st-agent-label">Idle</span></span>
     <span class="sb-right">
       <span class="sb-item" id="st-lang">Python</span>
       <span class="sb-item" id="st-enc">UTF-8 · LF</span>
@@ -904,7 +904,7 @@ const S={
 const PERMS={read_only:"只读",workspace_write:"工作区可写",full_access:"全放行"};
 const MODELS=["claude-sonnet-4-5","claude-opus-4-1","claude-haiku-4-5","grok-4","kimi-k2","qwen3-max"];
 const AGENT_STATES={idle:"Idle",planning:"Planning",running:"Running",waitingapproval:"WaitingApproval",waitinginput:"WaitingInput",paused:"Paused",completed:"Completed",failed:"Failed",cancelled:"Cancelled"};
-const CODEY_EXPR={idle:"idle",planning:"planning",running:"running",waitingapproval:"approval",waitinginput:"ready",paused:"paused",completed:"completed",failed:"failed",cancelled:"paused"};
+const CODEY_EXPR={idle:"idle",planning:"working",running:"working",waitingapproval:"approval",waitinginput:"waiting",paused:"waiting",completed:"done",failed:"error",cancelled:"error"};
 
 /* ===== FastAPI 项目种子 ===== */
 const FILE_CONTENT={
@@ -1178,7 +1178,7 @@ function setAgentState(st){
     const el=$(id);el.className="agent-badge st-"+st+(pulse?" pulse":"");$(lab).textContent=label;
   }
   const sb=$("#st-agent");sb.className="sb-item st-"+st;$("#st-agent-label").textContent=label;
-  const expr="assets/mascot/expr-"+(CODEY_EXPR[st]||"idle")+".png";
+  const expr="assets/mascot/buck/png/20/"+(CODEY_EXPR[st]||"idle")+".png";
   const av=$("#ai-codey");if(av)av.src=expr;
   const stc=$("#st-codey");if(stc)stc.src=expr;
   const send=$("#btn-send");
@@ -2487,7 +2487,7 @@ function renderMsgs(){
   const host=$("#msgs");host.innerHTML="";
   for(const m of curSession().msgs)host.appendChild(msgWrap(m));
   if(!curSession().msgs.length){
-    host.innerHTML=`<div class="empty" style="padding:30px 16px"><img class="e-codey" src="assets/mascot/expr-idle.png" alt="Codey">描述一个任务开始委托<br><span style="font-size:10.5px">例如：/health 偶发 ConnectionError，帮我排查并修复<br>支持 @ 引用文件 · / 快捷命令 · Plan 模式</span><br><span style="font-size:10.5px;color:var(--brand)">Code Together. Build Brighter.</span></div>`;
+    host.innerHTML=`<div class="empty" style="padding:30px 16px"><img class="e-codey" src="assets/mascot/buck/png/20/idle.png" alt="Codey">描述一个任务开始委托<br><span style="font-size:10.5px">例如：/health 偶发 ConnectionError，帮我排查并修复<br>支持 @ 引用文件 · / 快捷命令 · Plan 模式</span><br><span style="font-size:10.5px;color:var(--brand)">Code Together. Build Brighter.</span></div>`;
   }
   scrollMsgs();
 }

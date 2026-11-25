@@ -32,7 +32,7 @@ Engine / Tools / Security / Providers（既有分层，不感知 UI 形态）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/state` | 工作区、模型、权限模式、运行状态、会话 id |
+| GET | `/api/state` | 工作区、模型、权限模式、沙箱状态、运行状态、会话 id |
 | GET | `/api/files/tree` | 工作区文件树，节点形状 `{n, c?}` |
 | GET | `/api/files/content?path=` | 读文件；越界 403，不存在 404 |
 | PUT | `/api/files/content?path=` | 写文件（body `{content}`），自动建父目录 |
@@ -43,12 +43,30 @@ Engine / Tools / Security / Providers（既有分层，不感知 UI 形态）
 | POST | `/api/approvals/{id}/decide` | body `{decision}` ∈ once/session/always/deny |
 | GET | `/api/events` | SSE 事件流（EventSource 只能用 `?token=`） |
 | POST | `/api/sessions` | 新建会话 |
-| GET | `/api/sessions` | 会话列表 |
+| GET | `/api/sessions` | 会话列表（元数据，created_at 倒序） |
+| GET | `/api/sessions/search?q=` | 标题/正文搜索，`match` 字段为命中片段 |
+| GET | `/api/sessions/{id}` | 会话详情（消息块，供恢复渲染）；非当前会话会切换后端当前会话 |
+| POST | `/api/sessions/{id}/load` | 切换当前会话；运行中 409，不存在 404 |
+| POST | `/api/sessions/{id}/rename` | body `{title}`；空标题 400，不存在 404 |
+| POST | `/api/sessions/{id}/delete` | 删除；删当前会话后端自动新建；运行中 409 |
+| GET | `/api/sessions/{id}/export` | 导出 Markdown（RFC 5987 文件名，中文走 filename*） |
 | POST | `/api/permission-mode` | body `{decision}` ∈ read_only/workspace_write/full_access，持久化 |
+| GET | `/api/sandbox` | 返回 `{enabled, available}`；available=false 仅表示平台不支持 |
+| POST | `/api/sandbox` | body `{enabled}`；同步 `state["sandbox"]`（Bash/任务/插件实际读取位）并落盘；不支持的平台开启返回 400 |
+| POST | `/api/browser/fetch` | body `{url}`，仅 http/https；后端 httpx 抓取并提取纯文本，返回 `{url, final_url, status, content_type, title, text}`，2MB 上限；非 HTML 资源 text 为空，失败 400 |
 | GET | `/api/model` | provider/model/effort/别名表/Key 是否已配置（**不回传明文 Key**） |
 | PUT | `/api/model` | body `{model?, effort?}`；grok/kimi 自动路由 provider，保存并热重建引擎；空模型 400，运行中 409 |
 | PUT | `/api/model/key` | body `{api_key?, base_url?, provider?, compat_profile?}`；空 api_key 表示不改已有 Key |
 | POST | `/api/model/test` | 真实发一次 16-token ping，返回 `{ok, latency_ms, reply}` 或 `{ok:false, error}` |
+| GET | `/api/git/status` | `{is_repo, branch, ahead, behind, changes[{path,state,staged,orig?}], staged[], history[{h,msg,t}]}`；非仓库返回 `is_repo:false`（200） |
+| GET | `/api/git/diff?path=&base=&staged=` | unified diff 文本；`path` 越界 403 |
+| GET | `/api/git/head?path=` | HEAD 版本内容（diff 基线），未跟踪时 `content:null`；越界 403 |
+| GET | `/api/git/log?limit=` | 提交历史 `{h,msg,t}`，limit 收敛到 1–200；非仓库空列表 |
+| GET | `/api/git/branches` | `{current, branches[]}`；非仓库 409 |
+| POST | `/api/git/stage` | body `{path, staged}`；未跟踪文件取消暂存返回 400，非仓库 409 |
+| POST | `/api/git/commit` | body `{message}`，只提交暂存区，返回真实短 hash；空暂存区/空信息 400 |
+| POST | `/api/git/branches` | body `{name, checkout}`；非法分支名 400，运行中 409 |
+| POST | `/api/git/switch` | body `{name}`；运行中 409，切换失败 400 |
 
 所有写路径复用 `security/path_scope.resolve_in_workspace`，符号链接逃逸同样拒绝。
 
@@ -58,7 +76,7 @@ Engine / Tools / Security / Providers（既有分层，不感知 UI 形态）
 |---|---|---|
 | `turn_start` | — | 进入 planning 态 |
 | `text` | `{text}` | 累加到当前 Markdown 气泡 |
-| `thinking` | `{text}` | 暂不入聊天流（预留） |
+| `thinking` | `{text}` | 折叠「思考过程」块，rAF 节流增量更新 |
 | `tool_start` | `{id, name, args}` | 插入运行中工具卡片 |
 | `tool_result` | `{id, name, output, is_error}` | 卡片置完成/失败并附输出 |
 | `approval` | `{id, tool, args, reason}` | 插审批卡片，四选一 POST decide |
@@ -99,33 +117,64 @@ Engine / Tools / Security / Providers（既有分层，不感知 UI 形态）
 
 ## 6. 页面对接状态（Live / Mock）
 
-**已 Live**：文件树/读写/保存、工作区选择与切换、对话流（文本/工具卡/审批/停止）、
-权限模式、token 计数、连接状态、新建会话（仅按钮）、
+**已 Live**：文件树/读写/保存、工作区选择与切换、对话流（文本/思考块/工具卡/审批/停止）、
+权限模式、token 计数、连接状态、
+会话管理（侧栏真实列表/防抖搜索/切换恢复历史消息/重命名/删除二次确认/Markdown 导出、
+新建会话；回合结束自动刷新列表）、
 Markdown/HTML 可视化预览（编辑器顶部预览按钮，独立 `preview:` tab；
 MD 走 vendored `marked`（GFM：表格/任务列表），HTML 与 MD 均渲染进沙箱 iframe srcdoc，
 脚本可运行但不允许同源（隔离主应用），注入 `<base href="/ws/<目录>/">` 使相对
 css/js/图片可加载；`GET /ws/{path}` 为只读文件服务（免 token，路径穿越防护 + nosniff）；
 保存文件后自动刷新对应预览，主题切换联动重渲染）、
 模型配置（设置 Tab：模型/effort 下拉真实切换并热重建引擎、Key/BaseURL 保存、
-真实 ping 测试连接；标题栏与 AI 面板下拉同步；GET/PUT `/api/model*`）。
+真实 ping 测试连接；标题栏与 AI 面板下拉同步；GET/PUT `/api/model*`）、
+Git 面板（分支/ahead·behind/改动列表/历史全部来自 `GET /api/git/status`；暂存与取消
+暂存、提交（只提交暂存区，返回真实 hash）、新建与切换分支走对应写端点；分支菜单、
+`toggleStage`、`openDiffFor`（以 HEAD 版本为 diff 基线）、`Backend.call` 的 `git.*`
+分支由 app-live.js 接管；`/api/git/*` 全部复用 `app/git_ops.py`，与斜杠命令同一份
+仓库状态，回合结束后自动刷新）、
+内置浏览器（本地地址走真实 iframe；外部地址经 `POST /api/browser/fetch` 由后端 httpx
+抓取并提取标题/正文，2MB 上限，失败如实展示不伪造；收藏种子在 Live 启动时清空）、
+macOS 沙箱开关（设置页；`GET/POST /api/sandbox` 双写运行态与 config.json，即时生效
+并持久化，平台不支持时置灰；Config 工具的 sandbox 键同步修到顶层 state）。
 
-**仍为 Mock（按建议对接顺序）**：
+**仍为 Mock（2026-11-25 实测，按 6 个活动栏模块归类）**：
 
-| 优先级 | 页面 | 后端现成能力 | 缺口 |
-|---|---|---|---|
-| P2 | 会话列表/恢复/分支/导出 | SessionStore 全套 | 列表接线 + 切换/删除端点 |
-| P2 | 终端/任务面板 | engine 后台 Bash、tasks 注册表 | PTY 或任务输出 SSE 通道 |
-| P3 | Integrations/Models 多 provider 卡片 | `/api/model*` 已有单 provider 能力 | 多配置档案化 |
-| P3 | Plan / Diff Review | 计划模式、session rewind | hunk 级应用、文件快照 API |
-| P3 | Docker / SSH / DB / Redis / ES | app/ops 全套 | 纯前端对接 |
-| P3 | MCP / Skills / Plugins 管理 | McpManager、skills/plugins store | 列表/重启/开关端点 |
-| P4 | 浏览器 Tab、检查点快照、通知中心 | 部分无 | 需新后端能力 |
+统计口径（可在 `server/web/index.html` 复核）：
+
+- `demoToast(...)` 假操作触发点 **14 处**（定义行 1152 不计）；其中 Git 3 处、
+  集成页模型卡 2 处、设置开关 4 处中的沙箱 1 处在 Live 下已被 app-live.js 短路，
+  实际还能触发的假操作约 8 处
+- `Backend.call(...)` 假端点 **7 个 / 9 处调用**（`model.test` 有 2 处；`S.backendUrl`
+  为空时统一走 `demoResult()` 返回硬编码结果。Live 下 `S.backendUrl=location.origin`
+  且 `git.*` 已被替换为真实 `/api/git/*`，`model.test` 也被设置/集成页接管，
+  实际仍回退 Demo 的只有 `docker.action`、`connection.test`、`mcp.restart`、
+  `checkpoint.restore` 4 个）
+- 非空种子假数据集合 **13 个**（`S.connections/mcp/providers/plugins/skills/hooks/
+  tasks/terminals/logs/outputLogs/tokens/context/docker` 等）
+- 早期 roadmap 的「59 处」是更宽口径（含每个种子条目）；当前以上述三类可 grep 的
+  结构性残留为准，随里程碑逐一对接后归零。
+
+| 模块 | 仍为 Mock 的功能 | 假操作 / 假数据 | 后端现状 | 对接里程碑 |
+|---|---|---|---|---|
+| **Explorer** | 检查点文件快照恢复、Diff Review hunk 接受/拒绝、全局内容搜索、新建/重命名/删除文件 | 仅 `checkpoint.restore` 假端点 + 检查点 demoToast；Git 侧 3 处 demoToast（提交、新建分支、切回 main）在 Live 下已被 app-live.js 覆盖，不再触发 | Git 状态/暂存/提交/分支已 Live（`/api/git/*` → `app/git_ops.py`）；文件增删改/搜索/hunk/文件快照 API 缺 | M2、M7 |
+| **AI Assistant** | 会话分支（fork）、Plan 批准门、Context/Activity 面板、原型 Plan 卡内的审批回传 | demoToast 1 处（分支会话）；`approval.decide` 假端点（对话流里的真实审批卡已 Live，此为 Plan tab 旧入口）；`S.context`、`S.activity` 种子 | 会话主链路已 Live；fork_session、计划模式有，门控/快照待包 | M7（fork 随 M7） |
+| **Runtime** | 终端会话（新建/关闭/seed 输出）、后台任务列表、输出频道日志（uvicorn/agent/git） | `S.terminals`、`S.tasks`、`S.logs`、`S.outputLogs` 4 个种子集合；终端按钮 demo | engine 后台 Bash、tasks 注册表有；缺任务输出 SSE 通道，真 PTY 二期 | M4 |
+| **Browser** | （已 Live，不在 Mock 列表）本地 iframe 渲染 localhost，外部页走 `/api/browser/fetch` 真抓取；仅浏览器式交互（点击/表单/登录态）不支持 | — | `server/browser_fetch.py` httpx + 正文提取已接端点 | 已完成 |
+| **Integrations** | Docker 容器/镜像操作、连接（SSH/MySQL/Redis/ES）测试与增删、MCP 重启、多 provider 卡片与 Key 保存、Skills/Plugins/Hooks 开关 | demoToast 6 处；`docker.action`、`connection.test`、`mcp.restart`、`model.test` 假端点；`S.connections/mcp/providers/plugins/skills/hooks/docker` 7 个种子集合 | `app/ops/*` 全套现成、McpManager/skills/plugins store 有；缺 HTTP 端点与 0600 凭据存储接线 | M5、M6 |
+| **设置** | 首次引导（firstrun 环境自检/跳过）、Parity 自检页、缓存/遥测/prompt cache 三个开关仅本地态不持久化 | demoToast 2 处（firstrun）；`renderParityTab`、`renderDocTab` 静态页 | 模型/Key/权限/沙箱已 Live；其余偏好字段 Settings 已有部分 | 穿插 M5–M7 |
+
+**Live 边界说明**：`app-live.js` 无 `?token=` 时整体 no-op，原型仍可纯 Demo 运行；
+Live 模式下未接管的功能继续走原型假数据并带「Demo 模拟 ·」前缀，不会伪装成真实结果。
+当前 app-live.js 接管 18 个原型符号（`rg '^[A-Za-z_$]+(\.[a-z]+)? = (async )?function'`
+可复核），后端注册 35 个 `/api/*` 路由（含 9 个 `/api/git/*`、`/api/browser/fetch`、
+`/api/sandbox`）。
 
 ## 7. 打包
 
-PyInstaller 打 Python + 静态前端（server/web 作为数据文件）：
-macOS 出 .app 后 `hdiutil` 生成 .dmg；Windows 出单 exe 后 Inno Setup 做安装包。
-分发前需苹果公证 / Windows 代码签名，否则有未签名警告。
+**暂不纳入规划（2026-11 决定，先聚焦功能与体验）。** 以下仅存档，不在当前里程碑内：
+PyInstaller 打 Python + 静态前端（server/web 作为数据文件），macOS .app/.dmg、
+Windows 安装包、苹果公证 / Windows 签名、自动更新全部搁置，需要时再单独立项。
 
 ---
 
@@ -267,3 +316,10 @@ result = CommandRegistry(controller).run("/status")
 `fallback_models` `policy_rules`。
 
 修改后调 `settings.save()` 与 `controller.apply_settings(settings)`。
+
+例外：`sandbox` 不经 apply_settings，走 `GET/POST /api/sandbox`。
+POST 同时写 `settings.sandbox`（落盘，重启保持）与运行态 `state["sandbox"]`
+（Bash / 后台任务 / 插件工具实际读取位），无需重建引擎即生效。
+Agent 也可经 `Config` 工具改 `sandbox`，只写运行态、不落盘。
+沙箱语义：仅 macOS `sandbox-exec`，只拦截工作区外文件写入，网络不受限；
+`docker -v` 挂载写宿主路径可绕过该写屏障。

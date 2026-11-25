@@ -12,12 +12,15 @@ import queue
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
+from codingagent.app import git_ops
+from codingagent.security import sandbox
 from codingagent.security.path_scope import PathEscape, resolve_in_workspace
 from codingagent.server.bridge import ServerBridge
 from codingagent.server.dialogs import pick_native_folder
@@ -34,12 +37,24 @@ class DecideBody(BaseModel):
     decision: str
 
 
+class RenameBody(BaseModel):
+    title: str
+
+
+class FetchBody(BaseModel):
+    url: str
+
+
 class WorkspaceBody(BaseModel):
     path: str
 
 
 class SaveBody(BaseModel):
     content: str
+
+
+class SandboxBody(BaseModel):
+    enabled: bool
 
 
 class ModelBody(BaseModel):
@@ -56,6 +71,20 @@ class TestModelBody(BaseModel):
     model: str | None = None
     api_key: str | None = None
     base_url: str | None = None
+
+
+class GitCommitBody(BaseModel):
+    message: str
+
+
+class GitStageBody(BaseModel):
+    path: str
+    staged: bool = True
+
+
+class GitBranchBody(BaseModel):
+    name: str
+    checkout: bool = True
 
 
 EFFORTS = ("low", "medium", "high")
@@ -129,6 +158,8 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
             "workspace": str(c.workspace),
             "model": c.settings.resolved_model,
             "permission_mode": c.settings.permission_mode,
+            "sandbox": bool(c.state.get("sandbox")),
+            "sandbox_available": sandbox.available(),
             "running": bridge.running,
             "session_id": c.session.id,
         }
@@ -162,6 +193,93 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         target.write_text(body.content, encoding="utf-8")
         return {"ok": True, "path": rel}
 
+    # -- git ----------------------------------------------------------------
+
+    # Thin HTTP surface over app/git_ops.py, so the source-control panel and the
+    # slash commands read and write exactly the same repository state. Writes are
+    # staged/commit/branch only — nothing destructive reaches git from here.
+
+    async def _git_call(fn: Any, *args: Any) -> Any:
+        return await asyncio.to_thread(fn, *args)
+
+    async def _need_repo() -> None:
+        # is_repository shells out; keep it off the event loop.
+        if not await _git_call(git_ops.is_repository, ws()):
+            raise HTTPException(status_code=409, detail="当前工作区不是 git 仓库")
+
+    @app.get("/api/git/status", dependencies=[auth])
+    async def git_status() -> dict[str, Any]:
+        return await _git_call(git_ops.status_payload, ws())
+    @app.get("/api/git/diff", dependencies=[auth])
+    async def git_diff(path: str = "", base: str = "", staged: bool = False) -> dict[str, Any]:
+        try:
+            diff = await _git_call(git_ops.diff_text, ws(), path, base, staged)
+        except PathEscape as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"diff": diff}
+
+    @app.get("/api/git/head", dependencies=[auth])
+    async def git_head(path: str) -> dict[str, Any]:
+        try:
+            content = await _git_call(git_ops.head_content, ws(), path)
+        except PathEscape as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"path": path, "content": content}
+
+    @app.get("/api/git/log", dependencies=[auth])
+    async def git_log(limit: int = 20) -> dict[str, Any]:
+        if not await _git_call(git_ops.is_repository, ws()):
+            return {"history": []}
+        return {"history": await _git_call(git_ops.log_rows, ws(), limit)}
+
+    @app.get("/api/git/branches", dependencies=[auth])
+    async def git_branches() -> dict[str, Any]:
+        await _need_repo()
+        return await _git_call(git_ops.branches_payload, ws())
+
+    @app.post("/api/git/stage", dependencies=[auth])
+    async def git_stage(body: GitStageBody) -> dict[str, Any]:
+        await _need_repo()
+        try:
+            ok, output = await _git_call(
+                git_ops.stage_paths, ws(), [body.path], body.staged
+            )
+        except PathEscape as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if not ok:
+            raise HTTPException(status_code=400, detail=output)
+        return {"ok": True, "staged": body.staged}
+
+    @app.post("/api/git/commit", dependencies=[auth])
+    async def git_commit(body: GitCommitBody) -> dict[str, Any]:
+        await _need_repo()
+        ok, result = await _git_call(git_ops.commit_staged, ws(), body.message)
+        if not ok:
+            raise HTTPException(status_code=400, detail=result)
+        return {"ok": True, "hash": result}
+
+    @app.post("/api/git/branches", dependencies=[auth])
+    async def git_branch_create(body: GitBranchBody) -> dict[str, Any]:
+        await _need_repo()
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法新建分支")
+        ok, output = await _git_call(
+            git_ops.create_branch_result, ws(), body.name.strip(), body.checkout
+        )
+        if not ok:
+            raise HTTPException(status_code=400, detail=output)
+        return {"ok": True, "branch": body.name.strip(), "output": output}
+
+    @app.post("/api/git/switch", dependencies=[auth])
+    async def git_switch(body: GitBranchBody) -> dict[str, Any]:
+        await _need_repo()
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法切换分支")
+        ok, output = await _git_call(git_ops.switch_branch_result, ws(), body.name.strip())
+        if not ok:
+            raise HTTPException(status_code=400, detail=output)
+        return {"ok": True, "branch": body.name.strip(), "output": output}
+
     # -- sessions / turns --------------------------------------------------
 
     @app.post("/api/sessions", dependencies=[auth])
@@ -172,6 +290,74 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
     @app.get("/api/sessions", dependencies=[auth])
     async def sessions_list() -> dict[str, Any]:
         return {"sessions": bridge.controller.list_sessions()}
+
+    @app.get("/api/sessions/search", dependencies=[auth])
+    async def sessions_search(q: str = "") -> dict[str, Any]:
+        return {"sessions": bridge.controller.search_sessions(q)}
+
+    @app.get("/api/sessions/{session_id}", dependencies=[auth])
+    async def sessions_detail(session_id: str) -> dict[str, Any]:
+        c = bridge.controller
+        if session_id != c.session.id:
+            if not c.load_session(session_id):
+                raise HTTPException(status_code=404, detail="会话不存在")
+        return {
+            "id": c.session.id,
+            "title": c.session.title,
+            "messages": c.session.messages_as_dicts(),
+        }
+
+    @app.post("/api/sessions/{session_id}/load", dependencies=[auth])
+    async def sessions_load(session_id: str) -> dict[str, Any]:
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法切换会话")
+        if not bridge.controller.load_session(session_id):
+            raise HTTPException(status_code=404, detail="会话不存在")
+        return {"ok": True, "id": session_id}
+
+    @app.post("/api/sessions/{session_id}/rename", dependencies=[auth])
+    async def sessions_rename(session_id: str, body: RenameBody) -> dict[str, Any]:
+        title = body.title.strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="标题不能为空")
+        if not bridge.controller.rename_session(session_id, title):
+            raise HTTPException(status_code=404, detail="会话不存在")
+        return {"ok": True}
+
+    @app.post("/api/sessions/{session_id}/delete", dependencies=[auth])
+    async def sessions_delete(session_id: str) -> dict[str, Any]:
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法删除会话")
+        c = bridge.controller
+        if not any(s["id"] == session_id for s in c.list_sessions()):
+            raise HTTPException(status_code=404, detail="会话不存在")
+        c.delete_session(session_id)
+        return {"ok": True, "current_id": c.session.id}
+
+    @app.get("/api/sessions/{session_id}/export", dependencies=[auth])
+    async def sessions_export(session_id: str) -> PlainTextResponse:
+        c = bridge.controller
+        session = c.session if session_id == c.session.id else c.store.load(
+            c.workspace, session_id
+        )
+        if session is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        filename = (
+            "".join(ch for ch in session.title if ch.isalnum() or ch in "._-一-鿿")
+            or "session"
+        )
+        return PlainTextResponse(
+            c.store.export_markdown(session),
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                # RFC 5987: ASCII fallback plus UTF-8 filename* for Chinese titles
+                "Content-Disposition": (
+                    f"attachment; filename=session.md; "
+                    f"filename*=UTF-8''{quote(filename + '.md')}"
+                ),
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @app.post("/api/send", dependencies=[auth])
     async def send(body: SendBody) -> dict[str, Any]:
@@ -247,6 +433,41 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         c.policy.mode = body.decision
         c.settings.save()
         return {"ok": True, "mode": body.decision}
+
+    @app.get("/api/sandbox", dependencies=[auth])
+    async def sandbox_get() -> dict[str, Any]:
+        c = bridge.controller
+        return {
+            "enabled": bool(c.state.get("sandbox")),
+            "available": sandbox.available(),
+        }
+
+    @app.post("/api/sandbox", dependencies=[auth])
+    async def sandbox_set(body: SandboxBody) -> dict[str, Any]:
+        if body.enabled and not sandbox.available():
+            raise HTTPException(
+                status_code=400,
+                detail="当前平台不支持沙箱（仅 macOS sandbox-exec）",
+            )
+        c = bridge.controller
+        # state["sandbox"] 是 Bash/后台任务/插件工具实际读取的开关
+        c.state["sandbox"] = body.enabled
+        c.settings.sandbox = body.enabled
+        c.settings.save()
+        return {"ok": True, "enabled": body.enabled, "available": True}
+
+    # -- built-in browser --------------------------------------------------
+
+    @app.post("/api/browser/fetch", dependencies=[auth])
+    async def browser_fetch(body: FetchBody) -> dict[str, Any]:
+        from codingagent.server.browser_fetch import FetchError, fetch_page
+
+        try:
+            # Loopback-only service + per-launch token; any reachable URL is
+            # fetched on the user's behalf, same as typing it into a browser.
+            return await fetch_page(body.url)
+        except FetchError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # -- workspace file serving (preview) ----------------------------------
     # Read-only, no token: sandboxed preview iframes resolve relative

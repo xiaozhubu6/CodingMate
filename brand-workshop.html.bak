@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CodeMate · 品牌工坊</title>
+<style>
+:root{
+  --gold:#F5B82E; --gold-2:#E0A31B; --cream:#F1E8D9; --slate:#4A6B8A;
+  --ink:#17191F; --ink-2:#0f1116;
+  --h:43; --h2:32;
+  --bg:#0c0e13; --surface:#151823; --surface2:#1c2030; --overlay:#1a1e2c;
+  --border:#262b3a; --border-soft:#20242f;
+  --text:#e9edf6; --muted:#9aa3b8; --faint:#5f677c;
+  --accent:hsl(var(--h) 91% 57%); --accent2:hsl(var(--h2) 88% 52%);
+  --accent-soft:hsl(var(--h) 91% 57% / .14);
+  --ok:#3fb950; --warn:#d29922; --err:#f85149;
+  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --font-mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  --shadow:0 18px 50px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--font-ui);color:var(--text);background:var(--bg);
+  background-image:radial-gradient(900px 480px at 10% -10%,hsl(var(--h) 91% 57% / .14),transparent 60%),
+    radial-gradient(760px 460px at 94% 2%,hsl(var(--h2) 88% 52% / .1),transparent 55%);
+  background-attachment:fixed;-webkit-font-smoothing:antialiased;overflow:hidden;
+}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.035;z-index:1;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E")}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-thumb{background:hsl(var(--h) 40% 40% / .5);border-radius:8px;border:3px solid var(--bg)}
+#app{position:relative;z-index:2;height:100vh;display:flex;flex-direction:column}
+header{flex-shrink:0;display:flex;align-items:center;gap:16px;padding:13px 22px;border-bottom:1px solid var(--border-soft)}
+header .hlogo{width:32px;height:32px;flex-shrink:0}
+header h1{font-size:15px;font-weight:700}
+header .sub{font-size:10.5px;color:var(--muted);margin-top:2px;font-family:var(--font-mono)}
+.tabs{display:flex;gap:3px;margin-left:14px}
+.tab{font-size:12px;color:var(--muted);background:transparent;border:1px solid transparent;border-radius:8px;padding:6px 12px;cursor:pointer;transition:.15s;font-family:inherit}
+.tab:hover{color:var(--text);background:var(--surface)}
+.tab.on{color:var(--ink);background:var(--accent);font-weight:600}
+header .sp{flex:1}
+.hbtn{font-size:11.5px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 11px;cursor:pointer;font-family:inherit}
+.hbtn:hover{color:var(--text);border-color:var(--accent)}
+main{flex:1;min-height:0;overflow:auto}
+.view{display:none;height:100%}
+.view.on{display:flex}
+
+/* 规格 / 概念 */
+.scroll{flex:1;overflow:auto;padding:24px}
+.wrap{max-width:1120px;margin:0 auto}
+.lead{font-size:12.5px;color:var(--muted);line-height:1.85;margin-bottom:20px}
+.lead b{color:var(--text)}
+.lead code{font-family:var(--font-mono);font-size:11.5px;color:var(--accent);background:var(--accent-soft);padding:1px 6px;border-radius:4px}
+.spec{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:22px}
+.spec .s{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:13px 15px}
+.spec .s .k{font-family:var(--font-mono);font-size:10px;color:var(--faint);letter-spacing:.06em;margin-bottom:6px}
+.spec .s .v{font-size:12.5px;line-height:1.6}
+.spec .s .v b{color:var(--accent)}
+.spec .s .src{font-size:10.5px;color:var(--faint);margin-top:7px;font-style:italic}
+h2.sec{font-size:13px;margin:22px 0 12px;color:var(--text);display:flex;align-items:center;gap:9px}
+h2.sec::before{content:"";width:3px;height:14px;background:var(--accent);border-radius:2px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.card .imgwrap{background:var(--cream);position:relative}
+.card .imgwrap img{width:100%;display:block}
+.card .tag{position:absolute;top:9px;left:9px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.06em;background:rgba(0,0,0,.6);border-radius:5px;padding:3px 7px;color:#fff}
+.card .tag.no{background:rgba(160,50,50,.85)}
+.card .tag.yes{background:rgba(40,120,60,.85)}
+.card .tag.pick{left:auto;right:9px;background:var(--gold);color:#1b1405;font-weight:700}
+.card .body{padding:13px 15px 15px}
+.card h3{font-size:13.5px;margin-bottom:7px}
+.card p{font-size:11.5px;color:var(--muted);line-height:1.7}
+.card p b{color:var(--accent)}
+.card p .bad{color:var(--err)}
+
+/* 工坊 */
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:24px;padding:28px;min-width:0;overflow:auto}
+.stage-card{position:relative;width:min(380px,74%);aspect-ratio:1;border-radius:22px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);box-shadow:var(--shadow)}
+.stage-card.bg-dark{background:radial-gradient(120% 120% at 30% 20%,#1b1f2c,#0b0d13)}
+.stage-card.bg-cream{background:var(--cream)}
+.stage-card.bg-ink{background:var(--ink)}
+.stage-card .big{width:70%;height:70%;display:flex;align-items:center;justify-content:center}
+.stage-card .big svg{width:100%;height:100%}
+.stage-tag{position:absolute;left:14px;top:12px;font-size:9.5px;letter-spacing:.08em;color:var(--faint);font-family:var(--font-mono)}
+.sizes{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;justify-content:center}
+.size-item{display:flex;flex-direction:column;align-items:center;gap:7px}
+.size-item span{font-size:9.5px;color:var(--faint);font-family:var(--font-mono)}
+.size-item em{font-style:normal;color:var(--gold);margin-left:4px}
+.tierbar{display:flex;gap:6px;font-family:var(--font-mono);font-size:9.5px}
+.tierbar .t{padding:4px 9px;border-radius:6px;border:1px solid var(--border);color:var(--faint)}
+.tierbar .t.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.panel{width:326px;flex-shrink:0;border-left:1px solid var(--border-soft);background:hsl(var(--h) 18% 10% / .35);backdrop-filter:blur(8px);display:flex;flex-direction:column;min-height:0}
+.panel-head{flex-shrink:0;padding:13px 17px 10px;border-bottom:1px solid var(--border-soft);display:flex;align-items:center;gap:8px}
+.panel-head b{font-size:12.5px}
+.panel-head .cnt{font-size:10px;color:var(--faint);font-family:var(--font-mono);margin-left:auto}
+.panel-scroll{flex:1;overflow-y:auto;padding:14px 17px 16px}
+.ctl{margin-bottom:13px}
+.ctl-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+.ctl-top label{font-size:11.5px;color:var(--muted)}
+.ctl-top .val{font-size:10px;color:var(--accent);font-family:var(--font-mono);background:var(--accent-soft);border-radius:5px;padding:1px 6px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:3px;background:var(--surface2);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));border:2px solid var(--bg);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);cursor:pointer}
+.ctl-hue input[type=range]{background:linear-gradient(90deg,hsl(0 91% 57%),hsl(60 91% 57%),hsl(120 91% 57%),hsl(180 91% 57%),hsl(240 91% 57%),hsl(300 91% 57%),hsl(360 91% 57%))}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{flex:1;min-width:60px;font-size:10.5px;padding:6px 0;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer;font-family:inherit;transition:.15s}
+.seg button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:600}
+.toggles{display:flex;flex-direction:column;gap:7px}
+.tgl{display:flex;align-items:center;gap:8px;font-size:11.5px;cursor:pointer;user-select:none}
+.tgl .sw{width:32px;height:18px;border-radius:9px;background:var(--surface2);border:1px solid var(--border);position:relative;transition:.18s;flex-shrink:0}
+.tgl .sw::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--faint);transition:.18s}
+.tgl.on .sw{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent}
+.tgl.on .sw::after{left:16px;background:#fff}
+.tgl .desc{color:var(--faint);font-size:9.5px;margin-left:auto;font-family:var(--font-mono)}
+.divider{height:1px;background:var(--border-soft);margin:15px 0}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.act{font-size:11px;padding:8px 0;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit}
+.act:hover{border-color:var(--accent)}
+.act.primary{grid-column:1/-1;background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:var(--ink);font-weight:700}
+.act.wide{grid-column:1/-1}
+.panel-foot{flex-shrink:0;border-top:1px solid var(--border-soft);padding:10px 17px}
+.panel-foot .lab{font-size:9.5px;color:var(--faint);letter-spacing:.06em;margin-bottom:4px;font-family:var(--font-mono)}
+.code-out{font-family:var(--font-mono);font-size:9px;line-height:1.5;color:var(--muted);background:var(--surface);border:1px solid var(--border-soft);border-radius:7px;padding:7px 9px;max-height:72px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.note{font-size:11.5px;color:var(--muted);line-height:1.75;max-width:460px;text-align:center}
+.note b{color:var(--text)}
+
+/* 状态表 */
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;width:min(1000px,94%)}
+.st{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:9px;cursor:pointer;transition:.15s}
+.st:hover{border-color:var(--accent)}
+.st.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.st .cell{width:88px;height:88px;display:flex;align-items:center;justify-content:center;background:var(--cream);border-radius:10px}
+.st .cell svg{width:100%;height:100%}
+.st .nm{font-size:11.5px;font-weight:600}
+.st .mini{display:flex;gap:7px;align-items:flex-end}
+.st .mini .m{display:flex;align-items:center;justify-content:center;background:#0d0f14;border:1px dashed var(--border);border-radius:4px}
+.st .ev{font-family:var(--font-mono);font-size:9px;color:var(--faint)}
+
+/* UI mock */
+.ui-wrap{flex:1;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:18px;align-items:center}
+.mock{width:min(880px,100%);border:1px solid var(--border);border-radius:13px;overflow:hidden;background:var(--ink)}
+.mock .cap{font-family:var(--font-mono);font-size:9.5px;color:var(--faint);padding:7px 11px;border-bottom:1px solid var(--border-soft);letter-spacing:.05em}
+.mtopbar{display:flex;align-items:center;gap:9px;padding:7px 11px;background:#12141a;border-bottom:1px solid var(--border-soft);font-size:11px;color:var(--muted)}
+.mbody{display:flex;min-height:200px}
+.mside{width:158px;flex-shrink:0;border-right:1px solid var(--border-soft);padding:11px;font-size:10.5px;color:var(--faint);font-family:var(--font-mono);line-height:1.95}
+.mmain{flex:1;padding:14px;display:flex;flex-direction:column;gap:11px}
+.msg{display:flex;gap:8px;align-items:flex-start}
+.avatar{width:20px;height:20px;border-radius:6px;overflow:hidden;flex-shrink:0;background:var(--surface2);display:flex;align-items:center;justify-content:center}
+.avatar svg{width:100%;height:100%;display:block}
+.bubble{font-size:11.5px;line-height:1.6;background:#1b1f2c;border:1px solid var(--border-soft);border-radius:9px;padding:8px 11px;max-width:520px}
+.bubble code{font-family:var(--font-mono);color:var(--accent)}
+.empty{padding:20px 16px;text-align:center;font-size:11px;color:var(--muted);line-height:1.9}
+.empty .eav{width:88px;height:88px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center}
+.sbar{display:flex;align-items:center;gap:7px;padding:4px 11px;background:#12141a;border-top:1px solid var(--border-soft);font-size:10px;color:var(--muted);font-family:var(--font-mono)}
+.sbar .av{width:14px;height:14px;display:flex;align-items:center;justify-content:center}
+.sbar .av svg{width:100%;height:100%}
+.cmp{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;justify-content:center;padding:16px}
+.cmp .col{display:flex;flex-direction:column;align-items:center;gap:8px}
+.cmp .row{display:flex;gap:8px;align-items:flex-end}
+.cmp .cell{height:88px;min-width:46px;padding:0 5px;display:flex;align-items:flex-end;justify-content:center;border:1px dashed var(--border);border-radius:8px;background:#0d0f14;overflow:hidden}
+.cmp .cell img,.cmp .cell svg{display:block}
+.cmp .stack{display:flex;flex-direction:column;align-items:center;gap:5px}
+.cmp .cell i{font-family:var(--font-mono);font-size:9px;color:var(--faint);font-style:normal}
+.cmp .t{font-size:9.5px;color:var(--faint);font-family:var(--font-mono);text-align:center;line-height:1.6}
+.icon-tile{border-radius:22.4%;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.word-stage{width:min(660px,88%);padding:40px 30px;border-radius:20px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 120% at 30% 20%,#1b1f2c,#0b0d13);box-shadow:var(--shadow)}
+.word-stage.light{background:radial-gradient(120% 120% at 30% 20%,#fff,#e7e9f1)}
+.lockup{display:flex;align-items:center;gap:var(--gap)}
+.lockup.stacked{flex-direction:column;gap:13px}
+.wordmark{color:var(--text);white-space:nowrap;letter-spacing:var(--tr);font-weight:var(--wt);font-size:var(--fs);line-height:1;font-family:var(--wf)}
+.wordmark .b{color:var(--accent)}
+.wordmark .sep{color:var(--faint);font-weight:300}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(16px);background:var(--overlay);border:1px solid var(--border);border-radius:10px;padding:9px 15px;font-size:11.5px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s;z-index:50}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.err{border-color:var(--err)}
+@media(max-width:900px){.view.on{flex-direction:column;overflow:auto}#app{height:auto}body{overflow:auto}.panel{width:100%;border-left:none;border-top:1px solid var(--border-soft)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="hlogo" id="hlogo"></div>
+    <div><h1>CodeMate · 品牌工坊</h1><div class="sub">参数化矢量角色 · 6 状态 · 14px 实测</div></div>
+    <nav class="tabs" id="tabs">
+      <button class="tab on" data-v="v-spec">1 · 规格与选型</button>
+      <button class="tab" data-v="v-char">2 · 角色系统</button>
+      <button class="tab" data-v="v-states">3 · 状态表</button>
+      <button class="tab" data-v="v-mark">4 · 标记</button>
+      <button class="tab" data-v="v-word">5 · 字标</button>
+      <button class="tab" data-v="v-ui">6 · UI 落地</button>
+    </nav>
+    <span class="sp"></span>
+    <button class="hbtn" id="backBtn">返回 v4 原型</button>
+  </header>
+  <main>
+
+  <!-- 1 规格 -->
+  <section class="view on" id="v-spec"><div class="scroll"><div class="wrap">
+    <p class="lead">
+      规格来源不是审美偏好，是四份可查的既有实践：<b>Octocat</b> 的构造规则（单一粗细轮廓 + 圆端点，16×16 favicon 仍可读，剪影可脱离文字独立当图标，
+      刻意不用细衬线和精密细节因为在终端与单色印刷里会碎）；<b>Devin Bots</b>（Cognition × Porto Rocha，2026）把目标定成
+      <i>faces that express what they're up to in just a few pixels</i>；<b>CodeIsland</b> 的 12 个 AI 助手角色全部选了像素/低细节，
+      每人挂 6–10 种事件做三态动画；<b>Gopher</b> 的方法论是先有人格、再有 <b>model sheet</b> 锁比例，社区才敢衍生 1200+ 张二创而不漂。
+    </p>
+    <div class="spec">
+      <div class="s"><div class="k">人格 · 先于造型</div><div class="v">坐在你旁边那位。<b>不表演聪明，把活干完才开口。</b>表情克制偏钝，不卖萌。</div><div class="src">对照 Go：「看似愚蠢，实则聪明」</div></div>
+      <div class="s"><div class="k">构造</div><div class="v">单一粗细轮廓 + 圆端点，平面实色填充，<b>零渐变零投影</b>。四色调色板。</div><div class="src">Octocat / Gopher</div></div>
+      <div class="s"><div class="k">尺寸分档</div><div class="v"><b>≥64 完整体</b> · 24–63 头部 · <b>≤23 微缩头</b>（去眉毛、双牙并成一块）。完整体在 14px 一定糊，必须降档。标记同规则：≥48 全套 · 24–47 去缩进条 · ≤23 只留填满画布的头骨。</div><div class="src">Duolingo 的做法</div></div>
+      <div class="s"><div class="k">状态通道</div><div class="v">12 态压到 <b>6 态</b>，靠 眼形 / 眉角 / 体倾 / <b>掌型</b> 四个变量表达，<b>不动嘴</b>（嘴型只在位图稿里飘，矢量版全状态共用一条笑线）。</div><div class="src">Devin Bots / CodeIsland</div></div>
+      <div class="s"><div class="k">生产方式</div><div class="v">位图只用于概念探索；<b>交付物必须是参数化 SVG</b>，状态换参不换形体。</div><div class="src">本轮实测结论，见下</div></div>
+      <div class="s"><div class="k">一致性契约</div><div class="v">model sheet 与代码同源：<b>同一套参数生成三视图与状态表</b>，不逐张重画。</div><div class="src">Gopher model sheet</div></div>
+    </div>
+
+    <h2 class="sec">位图概念阶段：为什么必须转矢量</h2>
+    <p class="lead" style="margin-bottom:14px">
+      按上面规格先出了两方向的位图 model sheet 与状态表。结论是位图路线在<b>一致性</b>上直接不合格——
+      同一角色的三张姿势图会各自漂移，无法当作契约文件。
+    </p>
+    <div class="cgrid" id="cgrid"></div>
+  </div></div></section>
+
+  <!-- 2 角色 -->
+  <section class="view" id="v-char">
+    <div class="stage">
+      <div class="stage-card bg-cream"><span class="stage-tag" id="charTag">CHARACTER · 128 viewBox</span><div class="big" id="charBig"></div></div>
+      <div class="tierbar" id="tierbar"></div>
+      <div class="sizes" id="charSizes"></div>
+      <p class="note" id="charNote"></p>
+    </div>
+    <aside class="panel">
+      <div class="panel-head"><b>角色参数</b><span class="cnt" id="charCnt"></span></div>
+      <div class="panel-scroll">
+        <div class="ctl"><div class="ctl-top"><label>状态 State</label></div><div class="seg" id="stSeg"></div></div>
+        <div class="divider"></div>
+        <div class="ctl"><div class="ctl-top"><label>轮廓粗细 Stroke</label><span class="val" id="v-sw">4.4</span></div><input type="range" id="c-sw" min="2" max="9" step="0.5" value="4.4"></div>
+        <div class="ctl"><div class="ctl-top"><label>头宽</label><span class="val" id="v-hw">26</span></div><input type="range" id="c-hw" min="20" max="32" value="26"></div>
+        <div class="ctl"><div class="ctl-top"><label>脸颊外扩</label><span class="val" id="v-ck">1.2</span></div><input type="range" id="c-ck" min="1" max="1.34" step="0.01" value="1.2"></div>
+        <div class="ctl"><div class="ctl-top"><label>耳径</label><span class="val" id="v-ear">6.5</span></div><input type="range" id="c-ear" min="4" max="10" step="0.5" value="6.5"></div>
+        <div class="ctl"><div class="ctl-top"><label>门牙宽</label><span class="val" id="v-tw">4.6</span></div><input type="range" id="c-tw" min="2.5" max="6.5" step="0.1" value="4.6"></div>
+        <div class="ctl"><div class="ctl-top"><label>身宽</label><span class="val" id="v-bw">29</span></div><input type="range" id="c-bw" min="22" max="34" value="29"></div>
+        <div class="ctl"><div class="ctl-top"><label>尾</label><span class="val" id="v-tail">1</span></div><input type="range" id="c-tail" min="0" max="2" step="1" value="1"></div>
+        <div class="divider"></div>
+        <div class="ctl"><div class="ctl-top"><label>细节开关</label></div>
+          <div class="toggles">
+            <div class="tgl on" id="t-chip"><span class="sw"></span>右耳缺口<span class="desc">磨损</span></div>
+            <div class="tgl on" id="t-brow"><span class="sw"></span>眉毛<span class="desc">状态变量</span></div>
+            <div class="tgl on" id="t-belt"><span class="sw"></span>领口方巾<span class="desc">仅完整体</span></div>
+          </div>
+        </div>
+        <div class="ctl"><div class="ctl-top"><label>毛色</label><div class="ctl-hue"><input type="range" id="c-hue" min="0" max="360" value="43"></div></div></div>
+        <div class="divider"></div>
+        <div class="actions">
+          <button class="act primary" id="a-dlchar">下载当前状态 SVG</button>
+          <button class="act" id="a-copychar">复制 SVG</button>
+          <button class="act" id="a-resetchar">重置</button>
+        </div>
+      </div>
+      <div class="panel-foot"><div class="lab">当前 SVG</div><div class="code-out" id="charCode"></div></div>
+    </aside>
+  </section>
+
+  <!-- 3 状态表 -->
+  <section class="view" id="v-states">
+    <div class="stage">
+      <div class="states" id="statesGrid"></div>
+      <p class="note">每格下方是 <b>14px 实机尺寸</b>：状态栏里就是这个大小。判定标准——眯眼/睁眼/闭线三种眼形在 14px 必须能区分，
+        否则合并状态。<b>方巾、眉毛、尾巴</b>在 14px 全部自动隐藏，只剩剪影。</p>
+    </div>
+  </section>
+
+  <!-- 4 标记 -->
+  <section class="view" id="v-mark">
+    <div class="stage">
+      <div class="stage-card bg-dark" id="stageCard"><span class="stage-tag" id="stageTag">MARK</span><div class="big" id="logoBig"></div></div>
+      <div class="sizes" id="sizes"></div>
+      <p class="note" id="markNote"></p>
+    </div>
+    <aside class="panel">
+      <div class="panel-head"><b>标记参数</b><span class="cnt" id="mCnt"></span></div>
+      <div class="panel-scroll">
+        <div class="ctl"><div class="ctl-top"><label>标记族</label></div>
+          <div class="seg" id="famSeg"><button data-f="beaver" class="on">河狸头</button><button data-f="petal">向日葵</button><button data-f="peck">啄木鸟</button></div></div>
+        <div class="divider"></div>
+        <div id="famCtls"></div>
+        <div class="divider"></div>
+        <div class="ctl"><div class="ctl-top"><label>主色相</label><span class="val" id="v-hue2">43°</span></div><div class="ctl-hue"><input type="range" id="c-hue2" min="0" max="360" value="43"></div></div>
+        <div class="ctl"><div class="ctl-top"><label>渐变跨度</label><span class="val" id="v-spread">20°</span></div><input type="range" id="c-spread" min="0" max="180" value="20"></div>
+        <div class="ctl"><div class="ctl-top"><label>底板圆角</label><span class="val" id="v-radius">16</span></div><input type="range" id="c-radius" min="0" max="32" value="16"></div>
+        <div class="divider"></div>
+        <div class="ctl"><div class="ctl-top"><label>用色</label></div>
+          <div class="toggles">
+            <div class="tgl on" id="t-tile"><span class="sw"></span>渐变底板<span class="desc">squircle</span></div>
+            <div class="tgl" id="t-mono"><span class="sw"></span>单色<span class="desc">currentColor</span></div>
+          </div>
+        </div>
+        <div class="ctl"><div class="ctl-top"><label>预览底</label></div>
+          <div class="seg" id="bgSeg"><button data-bg="dark" class="on">深色</button><button data-bg="cream">奶油</button><button data-bg="ink">品牌黑</button></div></div>
+        <div class="divider"></div>
+        <div class="actions">
+          <button class="act primary" id="a-dlsvg">下载 SVG</button>
+          <button class="act" id="a-copysvg">复制 SVG</button>
+          <button class="act" id="a-dlpng">下载 PNG 1024</button>
+        </div>
+      </div>
+      <div class="panel-foot"><div class="lab">当前 SVG</div><div class="code-out" id="codeOut"></div></div>
+    </aside>
+  </section>
+
+  <!-- 5 字标 -->
+  <section class="view" id="v-word">
+    <div class="stage">
+      <div class="word-stage" id="wordStage"><div id="wordRender"></div></div>
+      <div class="sizes" id="wordSizes"></div>
+      <p class="note">字标用<b>真实字体排版</b>，不做位图描字：字重、字距、Hinting 跟着系统走，导出可转曲或保留 <code>font-family</code> 声明。</p>
+    </div>
+    <aside class="panel">
+      <div class="panel-head"><b>字标参数</b><span class="cnt">真实字体</span></div>
+      <div class="panel-scroll">
+        <div class="ctl"><div class="ctl-top"><label>字体</label></div>
+          <div class="seg" id="fontSeg"><button data-f="ui" class="on">系统无衬线</button><button data-f="mono">等宽</button><button data-f="geo">几何</button></div>
+          <div class="seg" id="fontSeg2" style="margin-top:4px"><button data-f="serif">衬线</button><button data-f="rounded">圆润</button><button data-f="condensed">窄体</button></div>
+        </div>
+        <div class="ctl"><div class="ctl-top"><label>字号</label><span class="val" id="v-wfs">64px</span></div><input type="range" id="c-wfs" min="20" max="120" value="64"></div>
+        <div class="ctl"><div class="ctl-top"><label>字重</label><span class="val" id="v-wt">700</span></div><input type="range" id="c-wt" min="300" max="900" step="100" value="700"></div>
+        <div class="ctl"><div class="ctl-top"><label>字距</label><span class="val" id="v-tr">-2.5%</span></div><input type="range" id="c-tr" min="-60" max="60" value="-25"></div>
+        <div class="ctl"><div class="ctl-top"><label>图文间距</label><span class="val" id="v-gap">16px</span></div><input type="range" id="c-gap" min="0" max="48" value="16"></div>
+        <div class="divider"></div>
+        <div class="ctl"><div class="ctl-top"><label>组合</label></div>
+          <div class="seg" id="lockSeg"><button data-l="h" class="on">横向</button><button data-l="v">纵向</button><button data-l="t">纯字</button><button data-l="m">纯标</button></div></div>
+        <div class="ctl" style="margin-top:13px"><div class="ctl-top"><label>处理</label></div>
+          <div class="toggles">
+            <div class="tgl on" id="t-split"><span class="sw"></span>Mate 上品牌色<span class="desc">Code/Mate</span></div>
+            <div class="tgl" id="t-slash"><span class="sw"></span>词间斜杠<span class="desc">Code/Mate</span></div>
+            <div class="tgl" id="t-caps"><span class="sw"></span>全大写<span class="desc">CODEMATE</span></div>
+          </div>
+        </div>
+        <div class="ctl"><div class="ctl-top"><label>底色</label></div>
+          <div class="seg" id="wordBgSeg"><button data-bg="dark" class="on">深色</button><button data-bg="light">浅色</button></div></div>
+        <div class="divider"></div>
+        <div class="actions"><button class="act primary wide" id="a-copycss">复制字标 CSS</button></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- 6 UI -->
+  <section class="view" id="v-ui"><div class="ui-wrap">
+    <div class="mock">
+      <div class="cap">ui-prototype-v4-ide.html · 真实挂载点（14 / 20 / 88px）</div>
+      <div class="mtopbar"><span id="uiTopLogo"></span><span>CodeMate</span><span style="color:var(--faint)">— ~/dev/jiushengrag</span></div>
+      <div class="mbody">
+        <div class="mside">EXPLORER<br>├ app/<br>│ ├ main.py<br>│ └ health.py<br>├ tests/<br>└ README.md</div>
+        <div class="mmain">
+          <div class="msg"><span class="avatar" id="uiAvatar"></span><div class="bubble">定位到 <code>/health</code> 的 ConnectionError：Redis 连接池没配超时，空闲连接被服务端单方面断开。我准备加 <code>health_check_interval=30</code> 和一次重试，要我改吗？</div></div>
+          <div class="empty"><div class="eav" id="uiEmpty"></div>描述一个任务开始委托<br><span style="font-size:10px">例如：/health 偶发 ConnectionError，帮我排查并修复</span><br><span style="font-size:10px;color:var(--accent)">Code Together. Build Brighter.</span></div>
+        </div>
+      </div>
+      <div class="sbar"><span class="av" id="uiStatus"></span><span id="uiStatusLabel">Running</span><span style="margin-left:auto;color:var(--faint)">main · 3 files changed</span></div>
+    </div>
+    <div class="mock">
+      <div class="cap">现状对照 · Codey(3D) vs 新角色(矢量) vs 新标记</div>
+      <div class="cmp" id="cmpRow"></div>
+    </div>
+    <div class="mock">
+      <div class="cap">应用图标 · macOS squircle</div>
+      <div class="cmp" id="dockRow"></div>
+    </div>
+  </div></section>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+
+/* ================= 位图概念记录（诚实标注问题） ================= */
+const CONCEPTS=[
+ {n:"Peck · model sheet",f:"vibe_images/peck-modelsheet_1795575242535_9d275ec1.png",ok:false,
+  p:"三视图里正面是<b>黑脸罩+奶油腹</b>，两个侧面变成<b>黑头+奶油胸</b>——同一角色画成了两种。脚趾三瓣带爪、工具带上小扳手，全部违反「20px 以下零细节」。语义（敲一下听哪里有 bug）仍是四版里最好的。"},
+ {n:"Peck · 状态表",f:"vibe_images/peck-states_1795575260168_dc71aa83.png",ok:false,
+  p:"角色整个换了：黑脸罩消失、变成奶油绒鸟加一撮冠毛，还多出一个 <b>?</b> 符号和放射线（状态不该靠外挂符号表达）。羽毛排线是细节超标。<b>但六格情绪本身可读</b>——眼形+眉角+体倾这套变量选型是对的。"},
+ {n:"Buck · model sheet",f:"vibe_images/buck-modelsheet_1795575284977_2fcd053b.png",ok:true,pick:true,
+  p:"三姿势<b>是同一个角色</b>：盾形头、奶油腹、两颗方门牙、斜挎带一致。问题：尾巴用了深灰+排线（第 5、6 色，超出色板），木板上出现木纹；要求的右耳缺口没画。整体最接近可交付。<br><b>选型：采用此方向（2026-11-25）。</b>理由是三姿势同源、识别件（白巩膜眼 + 两颗方门牙 + 梨形身）在 14px 下仍可拆分，且与「坐在你旁边那位」的人格一致。尾巴的深灰排线、斜挎带的蓝色都超出四色色板，矢量版改回棕色与墨黑；右耳缺口在矢量版补上。"},
+ {n:"Buck · 状态表",f:"vibe_images/buck-states_1795575301857_92781dac.png",ok:false,
+  p:"斜挎带变成了<b>脖套方巾</b>，爪子和鼻头转深棕，头顶多一撮毛，失败态用了撇嘴嘴型（规格要求不动嘴）。六态情绪依旧清楚。这组漂移证明：位图逐张生成当不了契约文件，<b>必须参数化</b>。<br><b>已按此表 1:1 重画矢量版（2026-11-25）</b>：形体照搬——头顶毛撮、深棕手套爪与脚、尾巴压胯后、六格各一个手势（矢量里升级为第 4 个状态变量「掌型」：垂手 / 举臂 / 合十 / 挥手 / 抱胸 / 垂握）。漂移不照搬——方巾的蓝灰是色板外第 5 色，收回奶油白配棕结；吐舌与撇嘴两个嘴型不进矢量，完成与失败改由眼形＋眉角＋掌型承担；挎包只在第 2 格出现，矢量版统一不挂，配饰只留方巾。"}
+];
+$("#cgrid").innerHTML=CONCEPTS.map(c=>`
+ <article class="card"><div class="imgwrap"><img src="${c.f}" alt="${c.n}" loading="lazy">
+ <span class="tag ${c.ok?"yes":"no"}">${c.ok?"一致性通过":"一致性不合格"}</span>${c.pick?'<span class="tag pick">已选型</span>':""}</div>
+ <div class="body"><h3>${c.n}</h3><p>${c.p}</p></div></article>`).join("");
+
+/* ================= 角色：参数化 SVG ================= */
+const STATES={
+ idle    :{eye:"dot",  brow:0,   tilt:0,  arms:"down",  label:"空闲",   ev:"idle / ready"},
+ working :{eye:"lid",  brow:-15, tilt:-7, arms:"lift",  label:"执行中", ev:"running / planning / reading"},
+ waiting :{eye:"small",brow:0,   tilt:0,  arms:"clasp", label:"等待",   ev:"paused / waitinginput"},
+ approval:{eye:"wide", brow:13,  tilt:5,  arms:"cross", label:"待批准", ev:"waitingapproval"},
+ done    :{eye:"arc",  brow:15,  tilt:-3, arms:"wave",  label:"完成",   ev:"completed / started"},
+ error   :{eye:"line", brow:24,  tilt:10, arms:"low",   label:"失败",   ev:"failed / cancelled"}
+};
+let C={sw:4.4,hw:26,ck:1.2,ear:6.5,tw:4.6,bw:29,tail:1,chip:true,browOn:true,belt:true,hue:43,state:"idle"};
+const INK="#17191F", CREAM="#F1E8D9", BROWN="#98613E";
+
+function fur(){return `hsl(${C.hue} 88% 55%)`;}
+function furD(){return `hsl(${C.hue} 78% 42%)`;}
+
+/* 眼：白巩膜 + 瞳孔 + 高光（Buck 的识别件），6 态只换形不换位置 */
+function eyeSet(kind,cx,cy,r,tinyMode){
+  const s=(C.sw*0.55).toFixed(2), rx=r*0.94, ry=r*1.14;
+  if(tinyMode){
+    return kind==="arc"?`<path d="M${(cx-r).toFixed(1)} ${(cy+1).toFixed(1)} Q${cx} ${(cy-r).toFixed(1)} ${(cx+r).toFixed(1)} ${(cy+1).toFixed(1)}" fill="none" stroke="${INK}" stroke-width="${s}"/>`
+      :kind==="line"?`<path d="M${(cx-r).toFixed(1)} ${cy} L${(cx+r).toFixed(1)} ${cy}" fill="none" stroke="${INK}" stroke-width="${s}"/>`
+      :`<circle cx="${cx}" cy="${cy}" r="${(r*(kind==="wide"?1.15:kind==="small"?0.8:1)).toFixed(1)}" fill="${INK}"/>`;
+  }
+  const ball=(k)=>{
+    const R=k==="wide"?1.16:1, pR=k==="wide"?0.42:k==="small"?0.46:0.5;
+    let o=`<ellipse cx="${cx}" cy="${cy}" rx="${(rx*R).toFixed(2)}" ry="${(ry*R*(k==="small"?0.62:1)).toFixed(2)}" fill="${CREAM}" stroke="${INK}" stroke-width="${s}"/>`;
+    o+=`<circle cx="${cx}" cy="${(cy+r*0.12*(k==="small"?0.4:1)).toFixed(2)}" r="${(r*pR).toFixed(2)}" fill="${INK}"/>`;
+    o+=`<circle cx="${(cx-r*0.2).toFixed(2)}" cy="${(cy-r*0.22).toFixed(2)}" r="${(r*0.24).toFixed(2)}" fill="#fff" stroke="none"/>`;
+    return o;
+  };
+  switch(kind){
+    case "dot":   return ball("open");
+    case "small": return ball("small");
+    case "wide":  return ball("wide");
+    case "lid":   return `<ellipse cx="${cx}" cy="${cy}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="${CREAM}" stroke="${INK}" stroke-width="${s}"/>`
+      +`<circle cx="${cx}" cy="${(cy+r*0.3).toFixed(2)}" r="${(r*0.5).toFixed(2)}" fill="${INK}"/>`
+      +`<path d="M${(cx-rx-0.6).toFixed(2)} ${(cy-r*0.18).toFixed(2)} Q${cx} ${(cy-r*1.5).toFixed(2)} ${(cx+rx+0.6).toFixed(2)} ${(cy-r*0.18).toFixed(2)} Z" fill="${fur()}" stroke="${INK}" stroke-width="${s}"/>`;
+    case "arc":   return `<path d="M${(cx-rx).toFixed(2)} ${(cy+2).toFixed(2)} Q${cx} ${(cy-r*1.25).toFixed(2)} ${(cx+rx).toFixed(2)} ${(cy+2).toFixed(2)}" fill="none" stroke="${INK}" stroke-width="${s}"/>`;
+    case "line":  return `<path d="M${(cx-rx).toFixed(2)} ${(cy+1.5).toFixed(2)} Q${cx} ${(cy-r*0.5).toFixed(2)} ${(cx+rx).toFixed(2)} ${(cy+1.5).toFixed(2)}" fill="none" stroke="${INK}" stroke-width="${s}"/>`;
+  }
+  return "";
+}
+function browSet(cx,cy,r,ang){
+  if(!C.browOn||ang===0) return "";
+  const y=cy-r*1.55;
+  return `<path d="M${(cx-r*1.5).toFixed(2)} ${y.toFixed(2)} Q${cx} ${(y-r*0.5).toFixed(2)} ${(cx+r*1.5).toFixed(2)} ${y.toFixed(2)}" fill="none" stroke="${INK}" stroke-width="${(C.sw*0.62).toFixed(2)}" transform="rotate(${ang.toFixed(1)} ${cx} ${y.toFixed(2)})"/>`;
+}
+/* 头：圆顶 + 外扩脸颊 + 收下巴（Buck 的软剪影，不是矩形） */
+function headPath(cx,top,hw,hh,ck){
+  const f=n=>n.toFixed(2), cw=hw*ck, bot=top+hh, t=top+hh*0.03, cheek=top+hh*0.58;
+  return `M ${f(cx-cw)} ${f(cheek)}`
+    +` C ${f(cx-cw)} ${f(top+hh*0.14)} ${f(cx-hw*0.8)} ${f(t)} ${f(cx)} ${f(t)}`
+    +` C ${f(cx+hw*0.8)} ${f(t)} ${f(cx+cw)} ${f(top+hh*0.14)} ${f(cx+cw)} ${f(cheek)}`
+    +` C ${f(cx+cw)} ${f(bot-hh*0.26)} ${f(cx+hw*0.72)} ${f(bot)} ${f(cx)} ${f(bot)}`
+    +` C ${f(cx-hw*0.72)} ${f(bot)} ${f(cx-cw)} ${f(bot-hh*0.26)} ${f(cx-cw)} ${f(cheek)} Z`;
+}
+/* 身：梨形，肩略收、胯圆鼓（Buck 正面：身宽 ≈ 头宽） */
+function bodyPath(cx,top,bw,bh){
+  const f=n=>n.toFixed(2), bot=top+bh, sh=bw*0.80;
+  return `M ${f(cx-sh)} ${f(top+3)}`
+    +` C ${f(cx-bw*1.00)} ${f(top+bh*0.26)} ${f(cx-bw*1.06)} ${f(bot-bh*0.16)} ${f(cx-bw*0.66)} ${f(bot)}`
+    +` L ${f(cx+bw*0.66)} ${f(bot)}`
+    +` C ${f(cx+bw*1.06)} ${f(bot-bh*0.16)} ${f(cx+bw*1.00)} ${f(top+bh*0.26)} ${f(cx+sh)} ${f(top+3)} Z`;
+}
+
+/* micro=true 只出头部；tiny=true 再降一档（去眉毛/高光/内耳/方巾，门牙合并） */
+const PAWS={down:"垂手",lift:"举臂",clasp:"合十",wave:"挥手",cross:"抱胸",low:"垂握"};
+function character(state,o){
+  o=o||{};
+  const st=STATES[state]||STATES.idle;
+  const micro=!!o.micro, tiny=!!o.tiny;
+  const B=[], H=[], A=[], f=n=>n.toFixed(2);
+  const cx=64, hw=C.hw, ck=C.ck, bw=C.bw, ear=C.ear, r=6.8;
+  const headTop=7, headH=49, headBot=headTop+headH, cheekW=hw*ck;
+  const bodyTop=52, bodyH=58, bodyBot=bodyTop+bodyH;
+  const sty=`stroke-linecap="round" stroke-linejoin="round"`;
+  const OL=`stroke="${INK}" stroke-width="${C.sw}" ${sty}`;
+  const OLt=`stroke="${INK}" stroke-width="${(C.sw*0.72).toFixed(2)}" ${sty}`;
+  const rot=`rotate(${st.tilt} ${cx} ${micro?headTop+headH/2:bodyTop+14})`;
+
+  /* 手臂：肩→掌走二次弧，墨色壳 + 毛色带 + 深棕手套掌；带宽 8.5，含壳后约为身宽的 21% */
+  const band=8.5;
+  function limb(sx,sy,px,py,qx,qy){
+    const d=`M${f(sx)} ${f(sy)} Q${f(qx)} ${f(qy)} ${f(px)} ${f(py)}`;
+    return `<path d="${d}" stroke="${INK}" stroke-width="${f(band+C.sw)}" stroke-linecap="round" fill="none"/>`
+      +`<path d="${d}" stroke="${fur()}" stroke-width="${f(band)}" stroke-linecap="round" fill="none"/>`;
+  }
+  function paw(x,y){
+    return `<circle cx="${f(x)}" cy="${f(y)}" r="7.6" fill="${BROWN}" ${OLt}/>`
+      +`<path d="M${f(x-2.8)} ${f(y+6.4)} L${f(x-2.8)} ${f(y+3)} M${f(x+2.8)} ${f(y+6.4)} L${f(x+2.8)} ${f(y+3)}" fill="none" stroke="${INK}" stroke-width="${(C.sw*0.34).toFixed(2)}" opacity=".6"/>`;
+  }
+  function arm(kind){
+    const shL=cx-bw*0.60, shR=cx+bw*0.60, sy=bodyTop+9;
+    const K={
+      down :[[shL,sy,cx-bw*0.93,bodyBot-24,cx-bw*0.80,bodyTop+21],[shR,sy,cx+bw*0.93,bodyBot-24,cx+bw*0.80,bodyTop+21]],
+      lift :[[shL,sy,cx-bw*1.26,bodyTop-13,cx-bw*1.22,bodyTop+4],[shR,sy,cx-bw*0.14,bodyBot-31,cx+bw*0.41,bodyTop+20]],
+      clasp:[[shL,sy,cx-9.5,bodyTop+17,cx-bw*0.69,bodyTop+15],[shR,sy,cx+9.5,bodyTop+17,cx+bw*0.69,bodyTop+15]],
+      wave :[[shL,sy,cx-bw*1.28,bodyTop-31,cx-bw*1.24,bodyTop-6],[shR,sy,cx+bw*0.83,bodyBot-22,cx+bw*0.83,bodyTop+23]],
+      cross:[[shR,sy,cx-bw*0.48,bodyTop+24,cx+bw*0.31,bodyTop+19],[shL,sy,cx+bw*0.48,bodyTop+19,cx-bw*0.31,bodyTop+15]],
+      low  :[[shL,sy,cx-9,bodyBot-14,cx-bw*0.69,bodyBot-28],[shR,sy,cx+9,bodyBot-14,cx+bw*0.69,bodyBot-28]]
+    }[kind];
+    return K.map(([x1,y1,x2,y2,qx,qy])=>limb(x1,y1,x2,y2,qx,qy)+paw(x2,y2)).join("");
+  }
+
+  if(!micro){
+    /* 桨尾：model sheet 风格 - 实心填充，但颜色从深灰改回棕色 */
+    if(C.tail>0){
+      B.push(`<g transform="rotate(20 31 90)"><ellipse cx="31" cy="90" rx="22" ry="14" fill="${BROWN}" stroke="${INK}" stroke-width="${C.sw}"/></g>`);
+    }
+    /* 脚：model sheet 风格 - 简单椭圆，不画脚趾细节 */
+    for(const sx of [-1,1]){
+      const fx=cx+sx*bw*0.56;
+      B.push(`<ellipse cx="${f(fx)}" cy="${f(bodyBot+3)}" rx="11" ry="7.5" fill="${fur()}" stroke="${INK}" stroke-width="${(C.sw*0.6).toFixed(2)}"/>`);
+    }
+    B.push(`<path d="${bodyPath(cx,bodyTop,bw,bodyH)}" fill="${fur()}" ${OL}/>`);
+    B.push(`<ellipse cx="${cx}" cy="${f(bodyBot-17)}" rx="${f(bw*0.48)}" ry="15" fill="${CREAM}"/>`);
+    /* 斜挎带：model sheet 风格 - 有宽度的带状，颜色从蓝灰改回棕色 */
+    if(C.belt&&!tiny){
+      const n1=cx-bw*0.62, n2=cx+bw*0.62, nt=bodyTop+8;
+      B.push(`<path d="M${f(n1)} ${f(nt)} L${f(n2)} ${f(nt)} L${cx} ${f(nt+20)} Z" fill="${BROWN}" stroke="${INK}" stroke-width="${(C.sw*0.7).toFixed(2)}" stroke-linejoin="round"/>`);
+    }
+
+  /* 头顶毛撮：model sheet 里没有这个元素，去掉 */
+  const earX=hw*0.56, earY=headTop+2.5;
+  for(const sx of [-1,1]){
+    const ex2=cx+sx*earX;
+    H.push(`<circle cx="${f(ex2)}" cy="${f(earY)}" r="${f(ear)}" fill="${fur()}" ${OL}/>`);
+    if(!tiny) H.push(`<circle cx="${f(ex2)}" cy="${f(earY+1.4)}" r="${f(ear*0.4)}" fill="${BROWN}" stroke="none"/>`);
+  }
+  /* 右耳缺口：Buck 的识别件，状态表六格都在。位图里漏画了，矢量版补上 */
+  if(C.chip){
+    const eR=cx+earX, a1=-78*Math.PI/180, a2=-12*Math.PI/180;
+    H.push(`<path d="M${f(eR+ear*Math.cos(a1))} ${f(earY+ear*Math.sin(a1))} L${f(eR+ear*Math.cos(a2))} ${f(earY+ear*Math.sin(a2))} L${f(eR+ear*0.34)} ${f(earY-ear*0.24)} Z" fill="${INK}" stroke="none"/>`);
+  }
+  H.push(`<path d="${headPath(cx,headTop,hw,headH,ck)}" fill="${fur()}" ${OL}/>`);
+
+  const ey=headTop+20, ex=hw*0.42;
+  H.push(eyeSet(st.eye,cx-ex,ey,r,tiny)+eyeSet(st.eye,cx+ex,ey,r,tiny));
+  if(!tiny) H.push(browSet(cx-ex,ey,r,-Math.abs(st.brow)*(st.brow<0?1:0.55))+browSet(cx+ex,ey,r,Math.abs(st.brow)*(st.brow<0?0.55:1)));
+
+  /* 鼻头：棕色圆三角，压在眼下方，是整张脸的锚点 */
+  const ny=headTop+32;
+  H.push(`<path d="M${f(cx-7.4)} ${f(ny-3.6)} Q${cx} ${f(ny-8.4)} ${f(cx+7.4)} ${f(ny-3.6)} Q${f(cx+7.9)} ${f(ny+3.4)} ${cx} ${f(ny+6.6)} Q${f(cx-7.9)} ${f(ny+3.4)} ${f(cx-7.4)} ${f(ny-3.6)} Z" fill="${BROWN}" ${OLt}/>`);
+  const my=ny+8.5;
+  H.push(`<path d="M${cx} ${f(ny+5.4)} L${cx} ${f(my-1)}" stroke="${INK}" stroke-width="${(C.sw*0.6).toFixed(2)}" stroke-linecap="round"/>`);
+  /* w 形笑线：全状态共用一条，位图里的吐舌和撇嘴不进矢量 */
+  H.push(`<path d="M${f(cx-12)} ${f(my)} Q${f(cx-6)} ${f(my+6.5)} ${cx} ${f(my)} Q${f(cx+6)} ${f(my+6.5)} ${f(cx+12)} ${f(my)}" fill="none" stroke="${INK}" stroke-width="${(C.sw*0.72).toFixed(2)}" stroke-linecap="round"/>`);
+  /* 两颗门牙挂在笑线下方 */
+  const tS=(tiny?C.sw*0.62:C.sw*0.5).toFixed(2);
+  if(tiny){
+    const tw=C.tw*1.5, tH=8, tY=my-1.5;
+    H.push(`<rect x="${f(cx-tw-1.2)}" y="${f(tY)}" width="${f(tw*2+2.4)}" height="${tH}" rx="2" fill="${CREAM}" stroke="${INK}" stroke-width="${tS}" stroke-linejoin="round"/>`);
+    H.push(`<path d="M${cx} ${f(tY)} L${cx} ${f(tY+tH)}" stroke="${INK}" stroke-width="${tS}"/>`);
+  } else {
+    const tw=C.tw*1.25, tH=9.5, tY=my-1;
+    for(const sx of [-1,1])
+      H.push(`<rect x="${f(sx<0?cx-tw-1.1:cx+1.1)}" y="${f(tY)}" width="${f(tw)}" height="${tH}" rx="${f(tw*0.24)}" fill="${CREAM}" stroke="${INK}" stroke-width="${tS}" stroke-linejoin="round"/>`);
+  }
+
+  if(!micro) A.push(arm(st.arms));
+  }
+
+  const m=vmarg(st.tilt), vw=(cheekW+ear+2)*2+m*2, vh=headBot+7-headTop+ear+1+m*2, vs=Math.max(vw,vh);
+  const vb=micro?`${f(cx-vs/2)} ${f(headTop-16-m-(vs-vh)/2)} ${f(vs)} ${f(vs)}`:"0 0 128 128";
+  return `<svg viewBox="${vb}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><g transform="${rot}">${B.join("")}${A.join("")}${H.join("")}</g></svg>`;
+}
+/* 头部档按体倾旋转，视口要按角度留出转角余量 */
+function vmarg(t){return Math.abs(t)*0.34+2;}
+/* 尺寸分档：>=64 完整体，24-63 头部，<=23 微缩头（去眉毛、门牙合并） */
+function tier(size){return size>=64?"full":size>=24?"head":"tiny";}
+function renderFor(size,state){
+  const t=tier(size);
+  if(t==="tiny") return character(state||C.state,{micro:true,tiny:true});
+  return character(state||C.state,{micro:t==="head"});
+}
+
+/* ================= 标记族 ================= */
+const FAMS={
+ beaver:{label:"河狸头 · 与角色同源",note:"直接调角色的同一条头骨路径，只留三样东西：脸颊外扩的剪影、<b>负空间眼睛和门牙</b>、右耳缺口。尾巴压成缩进条读作代码块。鼻头是角色级细节，标记里砍掉。全部靠挖孔成型，单色版也立得住。<br><b>三档自动降档</b>（与角色同规则，滑杆只作用于 ≥48）：<b>≤23</b> 头骨填满画布、砍掉尾巴与缩进条，只留眼孔＋门牙＋耳缺口；<b>24–47</b> 加回尾巴但不挖缩进条（两条 2.2 格的条在 28px 上只有 1px，会糊）；<b>≥48</b> 全套，头骨按参数走、外围留 0.84 内缩。64 格上四孔只有 1px，所以小尺寸必须靠放大剪影而不是堆细节。",
+  ctls:[["headW","头宽",24,40,0.5],["headH","头高",22,36,0.5],["ck","脸颊外扩",1,1.34,0.01],["ear","耳朵",3,9,0.5],["tooth","门牙",3,8,0.5],["bars","尾部条数",0,3,1]],
+  def:{headW:30,headH:27,ck:1.2,ear:6,tooth:4.6,bars:2},
+  glyph(p,tk){
+    const f=n=>n.toFixed(2), cx=32;
+    /* 三档：micro ≤23 填满画布无尾 · mid 24–47 带尾无条 · full ≥48 全套，受滑杆控制 */
+    const K = tk==="micro" ? {hw:22.5,hh:40,top:13,ear:6.2,eY:1.5,ex:.60,ey:.36,eR:4.6,tw:6.6,th:13,ty:.60,gp:.8,nA:[-100,-5],nX:-.15,nY:.18,tail:0,bars:0}
+      : tk==="mid"    ? {hw:19,hh:34,top:14,ear:5.4,eY:1.5,ex:.60,ey:.36,eR:3.9,tw:5.6,th:10.5,ty:.60,gp:.7,nA:[-100,-5],nX:-.15,nY:.18,tail:1,bars:0}
+      : {hw:p.headW/2,hh:p.headH,top:31-p.headH/2,ear:p.ear,eY:p.headH*.06,ex:.56,ey:.42,eR:Math.max(2,p.headW/2*.16),tw:p.tooth,th:p.headH*.24,ty:.66,gp:.9,nA:[-78,-12],nX:.34,nY:-.24,tail:1,bars:p.bars};
+    const id="bm"+(++seq), bot=K.top+K.hh, earX=K.hw*K.ex, earY=K.top+K.eY;
+    const ears=`<circle cx="${f(cx-earX)}" cy="${f(earY)}" r="${f(K.ear)}"/><circle cx="${f(cx+earX)}" cy="${f(earY)}" r="${f(K.ear)}"/>`;
+    const head=`<path d="${headPath(cx,K.top,K.hw,K.hh,p.ck)}"/>`;
+    const tail=K.tail?`<rect x="${tk==="mid"?2:5}" y="${f(bot-(tk==="mid"?7:5))}" width="24" height="11" rx="5.5"/>`:"";
+    const a1=K.nA[0]*Math.PI/180, a2=K.nA[1]*Math.PI/180, nx=cx+earX;
+    const notch=`<path d="M${f(nx+K.ear*Math.cos(a1))} ${f(earY+K.ear*Math.sin(a1))} L${f(nx+K.ear*Math.cos(a2))} ${f(earY+K.ear*Math.sin(a2))} L${f(nx+K.ear*K.nX)} ${f(earY+K.ear*K.nY)} Z" fill="#000"/>`;
+    const holes=`<circle cx="${f(cx-K.hw*.43)}" cy="${f(K.top+K.hh*K.ey)}" r="${f(K.eR)}" fill="#000"/><circle cx="${f(cx+K.hw*.43)}" cy="${f(K.top+K.hh*K.ey)}" r="${f(K.eR)}" fill="#000"/>`
+      +`<rect x="${f(cx-K.gp-K.tw)}" y="${f(K.top+K.hh*K.ty)}" width="${f(K.tw)}" height="${f(K.th)}" rx="${f(K.tw*.24)}" fill="#000"/>`
+      +`<rect x="${f(cx+K.gp)}" y="${f(K.top+K.hh*K.ty)}" width="${f(K.tw)}" height="${f(K.th)}" rx="${f(K.tw*.24)}" fill="#000"/>`+notch;
+    let bh="";for(let i=0;i<K.bars;i++)bh+=`<rect x="${f(8.5+i*2.2)}" y="${f(bot+i*3.2)}" width="${f(15-i*4)}" height="2.2" rx="1.1" fill="#000"/>`;
+    return `<defs><mask id="${id}" stroke="none"><rect width="64" height="64" fill="#000"/><g fill="#fff">${ears}${head}${tail}</g>${holes}${bh}</mask></defs><rect width="64" height="64" stroke="none" mask="url(#${id})"/>`;
+  }},
+ petal:{label:"向日葵 · 旧品牌基因",note:"上一版 CodeMate 的向日葵金基因：花瓣数即并发度，中心留空放 <b>&gt;</b> 提示符。保留作对照，但它和河狸角色没有形体血缘。",
+  ctls:[["petals","花瓣数",5,14,1],["petalW","花瓣宽",4,14,0.5],["petalLen","花瓣长",6,20,0.5],["gap","中心留空",6,18,0.5],["rot","旋转",0,45,1],["stroke","笔画",3,9,0.5]],
+  def:{petals:8,petalW:7,petalLen:12,gap:11,rot:0,stroke:5.5},
+  glyph(p){let s="";for(let i=0;i<p.petals;i++){const a=(360/p.petals)*i+p.rot;
+    s+=`<rect x="${(32-p.petalW/2).toFixed(2)}" y="${(32-p.gap-p.petalLen).toFixed(2)}" width="${p.petalW.toFixed(2)}" height="${p.petalLen.toFixed(2)}" rx="${(p.petalW/2).toFixed(2)}" transform="rotate(${a.toFixed(2)} 32 32)"/>`;}
+    s+=`<path d="M29 27 L35.5 32 L29 37" fill="none" stroke-width="${p.stroke}" stroke-linecap="round" stroke-linejoin="round"/>`;return s;}},
+ peck:{label:"啄木鸟 · 诊断",note:"把 <b>&gt;</b> 提示符长成鸟喙：一条折线既是符号又是侧脸，右侧 <b>{</b> 剥落成碎屑。语义最贴「敲一下听哪里有 bug」，但和河狸角色不能同时用。",
+  ctls:[["stroke","笔画",3,11,0.5],["reach","喙长",4,14,0.5],["chips","碎屑",0,5,1],["chipS","碎屑尺寸",1.5,4.5,0.25],["tilt","俯角",-14,14,1]],
+  def:{stroke:6.5,reach:9,chips:3,chipS:2.6,tilt:-6},
+  glyph(p){const tip=28+p.reach;let s=`<g transform="rotate(${p.tilt} 32 32)">`;
+    s+=`<path d="M20 17 L${tip} 32 L20 47" fill="none" stroke-width="${p.stroke}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s+=`<path d="M44 19 c-4.5 0 -4 5.5 -4 6.5 c0 2.5 -3.5 3.5 -3.5 3.5 c0 0 3.5 1 3.5 3.5 c0 1 -0.5 6.5 4 6.5" fill="none" stroke-width="${(p.stroke*0.62).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const sp=[[49,13],[53,20],[47,27],[54,31],[50,38]];
+    for(let i=0;i<p.chips;i++){const[x,y]=sp[i];s+=`<rect x="${(x-p.chipS/2).toFixed(2)}" y="${(y-p.chipS/2).toFixed(2)}" width="${p.chipS.toFixed(2)}" height="${p.chipS.toFixed(2)}" rx="${(p.chipS*0.28).toFixed(2)}" transform="rotate(${18+i*23} ${x} ${y})"/>`;}
+    s+="</g>";return s;}}
+};
+let seq=0, fam="beaver";
+let P={hue:43,spread:20,angle:135,radius:16,tile:true,mono:false};
+let famP=Object.assign({},FAMS.beaver.def), bg="dark";
+
+function markSVG(size,o){
+  o=o||{};
+  const opts=Object.assign({hue:P.hue,spread:P.spread,angle:P.angle,radius:P.radius,tile:P.tile,mono:P.mono},o);
+  const tk=size<=23?"micro":size<=47?"mid":"full";
+  const inner=FAMS[fam].glyph(Object.assign({},famP),tk);
+  const pad=tk==="full"?` transform="translate(32 32) scale(0.84) translate(-32 -32)"`:"";
+  if(opts.mono) return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="currentColor" stroke="currentColor"><g${pad}>${inner}</g></svg>`;
+  const id="cm"+(++seq);
+  const c1=`hsl(${opts.hue} 91% 57%)`,c2=`hsl(${(opts.hue+opts.spread)%360} 88% 48%)`;
+  const tile=opts.tile?`<rect x="3" y="3" width="58" height="58" rx="${opts.radius}" fill="url(#${id})"/>`:"";
+  const g=opts.tile?`<g fill="#fff" stroke="#fff"${pad}>${inner}</g>`:`<g fill="currentColor" stroke="currentColor"${pad}>${inner}</g>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1" gradientTransform="rotate(${opts.angle} .5 .5)"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>${tile}${g}</svg>`;
+}
+function famCtlsHTML(){
+  const f=FAMS[fam];
+  $("#famCtls").innerHTML=f.ctls.map(([k,lab,mn,mx,st])=>`<div class="ctl"><div class="ctl-top"><label>${lab}</label><span class="val" id="v-${k}">${famP[k]}</span></div><input type="range" id="c-${k}" min="${mn}" max="${mx}" step="${st}" value="${famP[k]}"></div>`).join("");
+  $("#mCnt").textContent=f.ctls.length+" 控件";
+  $("#markNote").innerHTML=f.note;
+  $("#stageTag").textContent=f.label.toUpperCase();
+  f.ctls.forEach(([k])=>$("#c-"+k).addEventListener("input",e=>{famP[k]=+e.target.value;$("#v-"+k).textContent=e.target.value;renderMark();}));
+}
+function setFam(f){fam=f;$$("#famSeg button").forEach(b=>b.classList.toggle("on",b.dataset.f===f));}
+function renderMark(){
+  $("#logoBig").innerHTML=markSVG(260);
+  $("#sizes").innerHTML=[14,20,28,44,96].map(s=>`<div class="size-item"><div style="width:${s}px;height:${s}px">${markSVG(s,{tile:true})}</div><span>${s}px<em>${s<=23?"微缩":s<=47?"中带":"全套"}</em></span></div>`).join("");
+  $("#codeOut").textContent=cleanSvg();
+  $("#hlogo").innerHTML=character(C.state,{micro:true});
+  renderChar(); renderStates(); renderUI();
+}
+function cleanSvg(){return markSVG(512).replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ');}
+
+/* ================= 角色渲染 ================= */
+function renderChar(){
+  $("#charBig").innerHTML=character(C.state,{});
+  $("#charTag").textContent=`${STATES[C.state].label.toUpperCase()} · 完整体 · 128 viewBox`;
+  $("#tierbar").innerHTML=[["full","完整体 ≥64"],["head","头部 24–63"],["tiny","微缩头 ≤23"]].map(([k,l])=>`<span class="t on">${l}</span>`).join("");
+  $("#charSizes").innerHTML=[14,20,28,44,64,88,120].map(s=>`<div class="size-item"><div style="width:${s}px;height:${s}px">${renderFor(s,C.state)}</div><span>${s}px<em>${tier(s)==="full"?"完整":tier(s)==="head"?"头部":"微缩"}</em></span></div>`).join("");
+  $("#charCode").textContent=character(C.state,{});
+  $("#charCnt").textContent=Object.keys(STATES).length+" 状态 · 4 变量";
+  $("#charNote").innerHTML=`状态由 <b>眼形 / 眉角 / 体倾 / 掌型</b> 四个变量决定，形体参数完全不动——这就是位图做不到、矢量能做到的地方。掌型六式：${Object.values(STATES).map(s=>PAWS[s.arms]).join(" / ")}。绘制顺序固定为 <b>身 → 臂 → 头</b>，举手从耳侧探出而不会切过脸。当前轮廓 ${C.sw}、头宽 ${C.hw}、脸颊 ${C.ck}、身宽 ${C.bw}、门牙 ${C.tw}。`;
+}
+function renderStates(){
+  $("#statesGrid").innerHTML=Object.entries(STATES).map(([k,s])=>`
+    <div class="st ${C.state===k?"on":""}" data-s="${k}">
+      <div class="cell">${character(k,{})}</div>
+      <div class="nm">${s.label}</div>
+      <div class="mini">${[14,20,28].map(z=>`<div class="m" style="width:${z}px;height:${z}px">${renderFor(z,k)}</div>`).join("")}</div>
+      <div class="ev">${s.ev}</div>
+    </div>`).join("");
+  $$("#statesGrid .st").forEach(el=>el.onclick=()=>{C.state=el.dataset.s;syncChar();renderMark();});
+}
+
+/* ================= 字标 ================= */
+const FONTS={ui:'-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","PingFang SC",sans-serif',
+ mono:'"SF Mono",ui-monospace,"JetBrains Mono",Menlo,monospace',
+ geo:'"Futura","Avenir Next","Century Gothic",sans-serif',
+ serif:'"New York",Georgia,"Songti SC",serif',
+ rounded:'"SF Pro Rounded","VAG Rounded","Arial Rounded MT Bold",sans-serif',
+ condensed:'"Avenir Next Condensed","HelveticaNeue-CondensedBold",Impact,sans-serif'};
+let W={font:"ui",fs:64,wt:700,tr:-25,gap:16,lock:"h",split:true,slash:false,caps:false,bg:"dark"};
+function wordmarkHTML(size){
+  const fs=size||W.fs;
+  let html;
+  if(W.split){const a=W.caps?"CODE":"Code",b=W.caps?"MATE":"Mate";html=`${a}${W.slash?'<span class="sep">/</span>':''}<span class="b">${b}</span>`;}
+  else html=W.caps?"CODEMATE":"CodeMate";
+  if(!W.split&&W.slash) html=`Code<span class="sep">/</span>Mate`;
+  return `<div class="wordmark" style="--fs:${fs}px;--wt:${W.wt};--tr:${W.tr/1000}em;--wf:${FONTS[W.font]}">${html}</div>`;
+}
+function renderWord(){
+  const mk=W.lock==="h"?markSVG(W.fs*0.9,{tile:true}):W.lock==="v"?markSVG(70,{tile:true}):"";
+  $("#wordRender").innerHTML=`<div class="lockup ${W.lock==="v"?"stacked":""}" style="--gap:${W.gap}px">${mk}${W.lock!=="m"?wordmarkHTML():""}</div>`;
+  $("#wordStage").classList.toggle("light",W.bg==="light");
+  $("#wordRender").querySelector(".lockup").style.color=W.bg==="light"?"var(--ink)":"var(--text)";
+  $("#wordSizes").innerHTML=[22,15,12].map(fs=>`<div class="size-item"><div style="color:var(--text)">${wordmarkHTML(fs)}</div><span>${fs}px</span></div>`).join("");
+}
+
+/* ================= UI 落地 ================= */
+function renderUI(){
+  $("#uiTopLogo").innerHTML=markSVG(16,{tile:true});
+  $("#uiAvatar").innerHTML=character(C.state,{micro:true});
+  $("#uiEmpty").innerHTML=character(C.state,{});
+  $("#uiStatus").innerHTML=renderFor(14,C.state);
+  $("#uiStatusLabel").textContent=STATES[C.state].label;
+  $("#hlogo").innerHTML=character(C.state,{micro:true});
+  const codey=["assets/mascot/expr-idle.png","assets/mascot/expr-running.png","assets/mascot/expr-paused.png","assets/mascot/expr-completed.png","assets/mascot/expr-approval.png","assets/mascot/expr-failed.png"];
+  const cell=(s,inner)=>`<div class="cell"><div class="stack">${inner}<i>${s}</i></div></div>`;
+  $("#cmpRow").innerHTML=[
+    {t:"Codey 现状<br>3D 位图",cells:[14,20,44,88].map((s,i)=>cell(s,`<img src="${codey[i]}" style="width:${s}px;height:${s}px;object-fit:cover;border-radius:${s<25?3:8}px">`)).join("")},
+    {t:"新角色<br>矢量 · 自动降档",cells:[14,20,44,88].map(s=>cell(s,`<div style="width:${s}px;height:${s}px">${renderFor(s,C.state)}</div>`)).join("")},
+    {t:"新角色<br>头部档 28–63px",cells:[28,44,63].map(s=>cell(s,`<div style="width:${s}px;height:${s}px">${character(C.state,{micro:true})}</div>`)).join("")}
+  ].map(c=>`<div class="col"><div class="t">${c.t}</div><div class="row">${c.cells}</div></div>`).join("");
+  $("#dockRow").innerHTML=[128,88,64,40].map(s=>`<div class="col"><div class="icon-tile" style="width:${s}px;height:${s}px;color:var(--ink);background:linear-gradient(135deg,hsl(${P.hue} 91% 57%),hsl(${(P.hue+P.spread)%360} 88% 48%))">${markSVG(s*0.74,{tile:false,mono:true})}</div><div class="t">${s}px</div></div>`).join("");
+}
+
+/* ================= 绑定 ================= */
+function showView(id){$$(".view").forEach(v=>v.classList.toggle("on",v.id===id));$$(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===id));}
+$$("#tabs .tab").forEach(t=>t.onclick=()=>showView(t.dataset.v));
+
+$("#stSeg").innerHTML=Object.entries(STATES).map(([k,s])=>`<button data-s="${k}" class="${k===C.state?"on":""}">${s.label}</button>`).join("");
+$$("#stSeg button").forEach(b=>b.onclick=()=>{C.state=b.dataset.s;$$("#stSeg button").forEach(x=>x.classList.toggle("on",x===b));renderMark();});
+for(const k of ["sw","hw","ck","ear","tw","bw","tail","hue"]){
+  const el=$("#c-"+k); if(!el) continue;
+  el.addEventListener("input",e=>{C[k]=+e.target.value;$("#v-"+k).textContent=e.target.value;renderMark();});
+}
+for(const [id,key] of [["t-chip","chip"],["t-brow","browOn"],["t-belt","belt"]]){
+  $("#"+id).onclick=()=>{C[key]=!C[key];$("#"+id).classList.toggle("on",C[key]);renderMark();};
+}
+function syncChar(){
+  for(const k of ["sw","hw","ck","ear","tw","bw","tail","hue"]){const el=$("#c-"+k);if(el){el.value=C[k];const v=$("#v-"+k);if(v)v.textContent=C[k];}}
+  $("#t-chip").classList.toggle("on",C.chip);$("#t-brow").classList.toggle("on",C.browOn);$("#t-belt").classList.toggle("on",C.belt);
+  $$("#stSeg button").forEach(x=>x.classList.toggle("on",x.dataset.s===C.state));
+}
+$("#a-resetchar").onclick=()=>{C={sw:5,hw:29,mr:22,ear:9,tw:4.4,bw:24,tail:1,chip:true,browOn:true,belt:false,hue:43,state:"idle"};syncChar();renderMark();toast("已重置")};
+
+$$("#famSeg button").forEach(b=>b.onclick=()=>{setFam(b.dataset.f);famP=Object.assign({},FAMS[b.dataset.f].def);famCtlsHTML();syncMark();renderMark();});
+for(const [id,key] of [["c-hue2","hue"],["c-spread","spread"],["c-radius","radius"]]){
+  $("#"+id).addEventListener("input",e=>{P[key]=+e.target.value;$("#v-"+(key==="hue"?"hue2":key)).textContent=e.target.value+(key==="radius"?"":"°");renderMark();});
+}
+for(const [id,key] of [["t-tile","tile"],["t-mono","mono"]]){
+  $("#"+id).onclick=()=>{P[key]=!P[key];$("#"+id).classList.toggle("on",P[key]);renderMark();};
+}
+$$("#bgSeg button").forEach(b=>b.onclick=()=>{$$("#bgSeg button").forEach(x=>x.classList.toggle("on",x===b));$("#stageCard").className="stage-card bg-"+b.dataset.bg;});
+function syncMark(){
+  $("#c-hue2").value=P.hue;$("#v-hue2").textContent=P.hue+"°";
+  $("#c-spread").value=P.spread;$("#v-spread").textContent=P.spread+"°";
+  $("#c-radius").value=P.radius;$("#v-radius").textContent=P.radius;
+  $("#t-tile").classList.toggle("on",P.tile);$("#t-mono").classList.toggle("on",P.mono);
+  FAMS[fam].ctls.forEach(([k])=>{const el=$("#c-"+k);if(el){el.value=famP[k];const v=$("#v-"+k);if(v)v.textContent=famP[k];}});
+}
+function download(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+function copy(txt,ok){
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(()=>toast(ok)).catch(()=>{legacy();toast(ok);});
+  else {legacy();toast(ok);}
+  function legacy(){const ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");}catch(e){}ta.remove();}
+}
+$("#a-dlsvg").onclick=()=>{download(new Blob([cleanSvg()],{type:"image/svg+xml"}),`codemate-mark-${fam}.svg`);toast("已下载 SVG")};
+$("#a-copysvg").onclick=()=>copy(cleanSvg(),"已复制标记 SVG");
+$("#a-dlpng").onclick=()=>{
+  const svg=cleanSvg(),img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
+  img.onload=()=>{const c=document.createElement("canvas");c.width=1024;c.height=1024;c.getContext("2d").drawImage(img,0,0,1024,1024);URL.revokeObjectURL(url);
+    c.toBlob(b=>b?(download(b,`codemate-mark-${fam}.png`),toast("已下载 PNG 1024")):toast("PNG 导出失败",1),"image/png");};
+  img.onerror=()=>{URL.revokeObjectURL(url);toast("PNG 导出失败：请先开启渐变底板",1);};
+  img.src=url;
+};
+$("#a-dlchar").onclick=()=>{download(new Blob([character(C.state,{})],{type:"image/svg+xml"}),`codemate-codey-${C.state}.svg`);toast(`已下载 ${STATES[C.state].label} 态 SVG`)};
+$("#a-copychar").onclick=()=>copy(character(C.state,{}),"已复制角色 SVG");
+
+$$("#fontSeg button").forEach(b=>b.onclick=()=>{W.font=b.dataset.f;$$("#fontSeg button").forEach(x=>x.classList.toggle("on",x===b));$$("#fontSeg2 button").forEach(x=>x.classList.remove("on"));renderWord();});
+$$("#fontSeg2 button").forEach(b=>b.onclick=()=>{W.font=b.dataset.f;$$("#fontSeg2 button").forEach(x=>x.classList.toggle("on",x===b));$$("#fontSeg button").forEach(x=>x.classList.remove("on"));renderWord();});
+const VAL={fs:"v-wfs",wt:"v-wt",tr:"v-tr",gap:"v-gap"},SUF={fs:"px",wt:"",tr:"%",gap:"px"};
+for(const [id,key] of [["c-wfs","fs"],["c-wt","wt"],["c-tr","tr"],["c-gap","gap"]]){
+  $("#"+id).addEventListener("input",e=>{W[key]=+e.target.value;
+    $("#"+VAL[key]).textContent=key==="tr"?(W.tr/10).toFixed(1)+"%":e.target.value+SUF[key];renderWord();});
+}
+$$("#lockSeg button").forEach(b=>b.onclick=()=>{W.lock=b.dataset.l;$$("#lockSeg button").forEach(x=>x.classList.toggle("on",x===b));renderWord();});
+for(const [id,key] of [["t-split","split"],["t-slash","slash"],["t-caps","caps"]]){
+  $("#"+id).onclick=()=>{W[key]=!W[key];$("#"+id).classList.toggle("on",W[key]);renderWord();};
+}
+$$("#wordBgSeg button").forEach(b=>b.onclick=()=>{W.bg=b.dataset.bg;$$("#wordBgSeg button").forEach(x=>x.classList.toggle("on",x===b));renderWord();});
+$("#a-copycss").onclick=()=>copy(`.codemate-wordmark{font-family:${FONTS[W.font]};font-size:${W.fs}px;font-weight:${W.wt};letter-spacing:${W.tr/1000}em;color:#17191F}\n.codemate-wordmark .b{color:#F5B82E}`,"已复制字标 CSS");
+$("#backBtn").onclick=()=>location.href="ui-prototype-v4-ide.html";
+
+let tt;function toast(m,err){const t=$("#toast");t.textContent=m;t.classList.toggle("err",!!err);t.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("show"),2000);}
+
+famCtlsHTML();renderMark();renderWord();
+</script>
+</body>
+</html>

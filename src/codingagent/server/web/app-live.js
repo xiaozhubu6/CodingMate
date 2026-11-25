@@ -30,20 +30,88 @@ $("#firstrun").classList.remove("show");
 
 /* ---- 事件流 ---- */
 let streamEl = null;
+let thinkEl = null;
+let thinkBuf = "";
+let rafPending = false;
 const toolCards = new Map();
 
-function closeStream() { streamEl = null; }
+/* marked v12 不带消毒；白名单清洗模型/工具返回的 HTML，守住 XSS 边界。 */
+const MD_ALLOWED = new Set("A B BLOCKQUOTE BR CODE DEL DIV EM H1 H2 H3 H4 H5 H6 HR I IMG INPUT KBD LI MARK OL P PRE SPAN STRONG TABLE TBODY TD TH THEAD TR UL".split(" "));
+const MD_ATTRS = new Set(["href", "title", "alt", "src", "class", "type", "checked", "disabled"]);
+const MD_DROP_TAGS = new Set("SCRIPT STYLE IFRAME OBJECT EMBED LINK META FORM TEMPLATE".split(" "));
+
+function sanitizeHtml(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_ELEMENT);
+  const nodes = [];
+  let cur = walker.nextNode();
+  while (cur) { nodes.push(cur); cur = walker.nextNode(); }
+  for (const el of nodes) {
+    const tag = el.tagName;
+    if (MD_DROP_TAGS.has(tag)) { el.remove(); continue; }
+    if (!MD_ALLOWED.has(tag)) { el.replaceWith(...el.childNodes); continue; }
+    for (const attr of [...el.attributes]) {
+      const name = attr.name.toLowerCase();
+      const unsafeUrl = (name === "href" || name === "src") && /^\s*javascript:/i.test(attr.value);
+      if (name.startsWith("on") || unsafeUrl || !MD_ATTRS.has(name)) el.removeAttribute(attr.name);
+    }
+    if (tag === "INPUT" && el.getAttribute("type") !== "checkbox") el.remove();
+    if (tag === "A") { el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); }
+  }
+  return tpl.content;
+}
+
+function renderMarkdown(text) {
+  if (!window.marked) return esc(text);
+  const wrap = document.createElement("div");
+  wrap.appendChild(sanitizeHtml(marked.parse(text, { async: false })));
+  return wrap.innerHTML;
+}
+// 本地调试/验证钩子（页面本身有 token 才可达，不对外暴露）。
+window.__ca = { renderMarkdown, sanitizeHtml, appendText, appendThinking, closeStream, get streamEl() { return streamEl; } };
+
+function scheduleRender() {
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => {
+    rafPending = false;
+    if (streamEl) streamEl.innerHTML = renderMarkdown(streamEl._buf);
+    if (thinkEl) thinkEl.querySelector(".think-body").textContent = thinkBuf;
+    scrollMsgs();
+  });
+}
+
+function closeStream() {
+  if (rafPending) { rafPending = false; }
+  if (streamEl) streamEl.innerHTML = renderMarkdown(streamEl._buf); // 终态完整渲染
+  if (thinkEl) thinkEl.querySelector(".think-body").textContent = thinkBuf;
+  streamEl = null;
+  thinkEl = null;
+  thinkBuf = "";
+}
 
 function appendText(text) {
   if (!streamEl) {
     streamEl = document.createElement("div");
-    streamEl.className = "md";
+    streamEl.className = "md chat-md";
     streamEl._buf = "";
     addMsgEl("agent", streamEl);
   }
   streamEl._buf += text;
-  streamEl.innerHTML = md(streamEl._buf);
-  scrollMsgs();
+  scheduleRender();
+}
+
+function appendThinking(text) {
+  if (!thinkEl) {
+    thinkEl = document.createElement("details");
+    thinkEl.className = "think-block";
+    thinkEl.innerHTML = "<summary>思考过程</summary><div class=\"think-body\"></div>";
+    addMsgEl("agent", thinkEl);
+    thinkBuf = "";
+  }
+  thinkBuf += text;
+  scheduleRender();
 }
 
 const KIND_OF = name => {
@@ -122,7 +190,8 @@ es.onmessage = (e) => {
       appendText(ev.text);
       break;
     case "thinking":
-      break; // 思考流暂不入聊天流，仅由 Activity/日志承接
+      appendThinking(ev.text);
+      break;
     case "tool_start": {
       closeStream();
       setAgentState("running");
@@ -169,6 +238,8 @@ es.onmessage = (e) => {
         setAgentState("completed");
       }
       addLog("info", "agent", "回合结束 · " + (ev.summary?.stop_reason || ""));
+      loadSessionList().catch(() => {});
+      loadGitStatus().catch(() => {});
       break;
     case "error":
       closeStream();
@@ -258,6 +329,29 @@ previewStyle.textContent = `
 .preview-bar .fr-help{margin:0}
 `;
 document.head.appendChild(previewStyle);
+
+/* 对话气泡的 marked 渲染样式（原型 .md 只覆盖了段落/列表/代码）。 */
+const chatStyle = document.createElement("style");
+chatStyle.textContent = `
+.chat-md{font-size:12.5px;line-height:1.7}
+.chat-md h1,.chat-md h2,.chat-md h3,.chat-md h4{margin:12px 0 6px;line-height:1.35;font-weight:600}
+.chat-md h1{font-size:1.4em}.chat-md h2{font-size:1.25em}.chat-md h3{font-size:1.12em}.chat-md h4{font-size:1em}
+.chat-md h1,.chat-md h2{padding-bottom:.25em;border-bottom:1px solid var(--border-soft)}
+.chat-md blockquote{margin:7px 0;padding:2px 11px;border-left:3px solid var(--accent);color:var(--muted);background:var(--surface);border-radius:0 6px 6px 0}
+.chat-md table{border-collapse:collapse;width:100%;margin:8px 0;font-size:11.5px;display:block;overflow-x:auto}
+.chat-md th,.chat-md td{border:1px solid var(--border);padding:5px 9px;text-align:left}
+.chat-md th{background:var(--surface);font-weight:600}
+.chat-md tr:nth-child(2n) td{background:rgba(255,255,255,.02)}
+.chat-md hr{border:none;border-top:1px solid var(--border);margin:12px 0}
+.chat-md input[type=checkbox]{margin-right:5px;vertical-align:-1px}
+.chat-md a{color:var(--accent);text-decoration:none}.chat-md a:hover{text-decoration:underline}
+.think-block{margin:6px 0;border:1px solid var(--border-soft);border-radius:var(--r-card);background:var(--surface);font-size:11.5px;color:var(--muted)}
+.think-block summary{cursor:pointer;padding:6px 11px;font-weight:600;user-select:none;list-style:none}
+.think-block summary::before{content:"▸ ";color:var(--accent)}
+.think-block[open] summary::before{content:"▾ "}
+.think-block .think-body{padding:0 11px 9px;white-space:pre-wrap;line-height:1.65;max-height:280px;overflow:auto}
+`;
+document.head.appendChild(chatStyle);
 
 if (window.marked) marked.use({ gfm: true, breaks: false });
 
@@ -435,6 +529,11 @@ switchWorkspace = async function (name, path) {
     S.ws = { name, path: r.workspace };
     await loadTree();
     syncStatus();
+    // 会话按工作区隔离：切换后拉新工作区的会话与当前空会话。
+    const state = await api("/api/state");
+    liveSessions.currentId = state.session_id;
+    await loadSessionList();
+    await openLoadedSession(state.session_id);
     toast("工作区：" + name, "ok");
   } catch (e) {
     toast("工作区切换失败：" + e.message, "err");
@@ -458,10 +557,220 @@ applyTheme = function () {
   }
 };
 
-const _newSession = newSession;
-newSession = function () {
-  api("/api/sessions", { method: "POST" }).catch(() => {});
-  _newSession();
+/* ---- 会话管理：真实列表/搜索/切换/重命名/删除/导出 ---- */
+const liveSessions = { meta: [], currentId: null };
+let sessionSearchTimer = null;
+let sessionListSeq = 0;
+
+function fmtSessionTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toTimeString().slice(0, 5)
+    : `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+// 后端消息块 → 原型 {role, el} 消息；全部走消毒/转义，不拼可信 HTML。
+function blockMsgs(m, toolCards) {
+  const role = m.role === "user" ? "user" : "agent";
+  const out = [];
+  for (const b of m.blocks || []) {
+    if (b.type === "text" && b.text) {
+      const el = document.createElement("div");
+      el.className = "md chat-md";
+      el.innerHTML = renderMarkdown(b.text);
+      out.push({ role, el });
+    } else if (b.type === "thinking" && b.thinking) {
+      const d = document.createElement("details");
+      d.className = "think-block";
+      d.innerHTML = `<summary>思考过程</summary><div class="think-body"></div>`;
+      d.querySelector(".think-body").textContent = b.thinking;
+      out.push({ role: "agent", el: d });
+    } else if (b.type === "tool_use") {
+      const card = toolCard({
+        kind: KIND_OF(b.name), name: b.name,
+        sum: toolSummary(b.name, b.input || {}), state: "running", time: "",
+      });
+      toolCards.set(b.id, card);
+      out.push({ role: "agent", el: card });
+    } else if (b.type === "tool_result") {
+      const card = toolCards.get(b.id);
+      if (card) {
+        card._setState(b.is_error ? "failed" : "done");
+        card._append(String(b.content || "").slice(0, 4000));
+      }
+    } else if (b.type === "image") {
+      const chip = document.createElement("span");
+      chip.className = "attach-chip";
+      chip.style.cursor = "default";
+      chip.innerHTML = `${ic("image", 10)} ${esc(String(b.media_path || "image").split("/").pop())}`;
+      out.push({ role: "user", el: chip });
+    }
+  }
+  return out;
+}
+
+// 拉详情并把原型 S.sessions 替换成单一真实会话，复用原型渲染链。
+async function openLoadedSession(id) {
+  const r = await api("/api/sessions/" + encodeURIComponent(id));
+  const toolCards = new Map();
+  const msgs = (r.messages || []).flatMap(m => blockMsgs(m, toolCards));
+  const localId = "live-" + r.id;
+  S.sessions = {
+    [localId]: { id: localId, title: r.title, msgs, plan: null, todos: [], created: "", state: "idle" },
+  };
+  S.sessionId = localId;
+  liveSessions.currentId = r.id;
+  setAgentState("idle");
+  renderAiHead(); renderMsgs(); renderCheckpoint(); syncPlan(); renderSidebar(); syncAiTabs();
+  setAiTab("chat");
+}
+
+function drawSessionList() {
+  // 实时查询可见节点：原型 renderSidebar 会清空重建侧栏，缓存引用会指向脱节节点。
+  const list = document.querySelector("#sb-body .live-session-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!liveSessions.meta.length) {
+    list.innerHTML = `<div class="sb-empty">无匹配会话</div>`;
+    return;
+  }
+  for (const s of liveSessions.meta) {
+    const row = document.createElement("div");
+    row.className = "sb-row" + (s.id === liveSessions.currentId ? " on" : "");
+    row.innerHTML = `<span class="dot ${s.id === liveSessions.currentId ? "agent" : "idle"}"></span>
+      <span class="grow" title="${esc(s.title)}">${esc(s.title)}</span>
+      <span class="sub">${esc(fmtSessionTime(s.created_at))}</span>`;
+    row.onclick = () => liveSwitchSession(s.id);
+    row.oncontextmenu = e => { e.preventDefault(); liveSessionMenu(e.clientX, e.clientY, s.id); };
+    list.appendChild(row);
+  }
+}
+
+async function loadSessionList() {
+  const seq = ++sessionListSeq;
+  const q = document.querySelector("#sb-body .sb-input")?.value.trim() || "";
+  const path = q ? "/api/sessions/search?q=" + encodeURIComponent(q) : "/api/sessions";
+  const r = await api(path);
+  if (seq !== sessionListSeq) return; // 旧请求晚到，丢弃，防止覆盖最新结果
+  liveSessions.meta = r.sessions;
+  drawSessionList();
+}
+
+function scheduleSessionSearch() {
+  clearTimeout(sessionSearchTimer);
+  sessionSearchTimer = setTimeout(
+    () => loadSessionList().catch(e => toast("会话搜索失败：" + e.message, "err")),
+    250
+  );
+}
+
+// 委托挂在永不重建的 #sb-body 上（renderSidebar 只清空它的子节点）：
+// 侧栏重建出的新输入框自动获得监听，杜绝缓存引用脱节导致搜索静默失效。
+$("#sb-body").addEventListener("input", e => {
+  if (S.view === "assistant" && e.target.classList?.contains("sb-input")) {
+    scheduleSessionSearch();
+  }
+});
+
+// 原型 renderSidebar 保存在此；浏览器/会话两个视图的接管在下方合并实现。
+const _renderSidebar = renderSidebar;
+
+async function liveSwitchSession(id) {
+  if (id === liveSessions.currentId || S.running) {
+    if (S.running) toast("运行中 · 请先停止或等待完成", "warn");
+    return;
+  }
+  try {
+    await api(`/api/sessions/${encodeURIComponent(id)}/load`, { method: "POST" });
+    await openLoadedSession(id);
+  } catch (e) {
+    toast("会话切换失败：" + e.message, "err");
+  }
+}
+
+newSession = async function () {
+  if (S.running) { toast("运行中 · 请先停止当前任务", "warn"); return; }
+  try {
+    const r = await api("/api/sessions", { method: "POST" });
+    await openLoadedSession(r.id);
+    await loadSessionList();
+    toast("已新建会话", "ok");
+  } catch (e) {
+    toast("新建会话失败：" + e.message, "err");
+  }
+};
+
+async function liveRename(id) {
+  const meta = liveSessions.meta.find(s => s.id === id);
+  const title = prompt("会话标题", meta?.title || "");
+  if (!title || !title.trim()) return;
+  try {
+    await api(`/api/sessions/${encodeURIComponent(id)}/rename`, {
+      method: "POST", body: JSON.stringify({ title: title.trim() }),
+    });
+    if (liveSessions.currentId === id) {
+      curSession().title = title.trim();
+      renderAiHead();
+    }
+    await loadSessionList();
+    toast("已重命名", "ok");
+  } catch (e) {
+    toast("重命名失败：" + e.message, "err");
+  }
+}
+
+async function liveExport(id) {
+  const meta = liveSessions.meta.find(s => s.id === id);
+  if (!meta) { toast("会话已不存在", "err"); return; }
+  const url = `/api/sessions/${encodeURIComponent(id)}/export?token=${encodeURIComponent(TOKEN)}`;
+  // 先验状态（404 能给出错误提示），再用隐藏 iframe 触发附件下载。
+  // WKWebView 桌面壳默认取消 blob 下载；attachment 响应 + ALLOW_DOWNLOADS
+  // 会走系统保存对话框，Chrome 则直接进下载栏。
+  const probe = await fetch(url, { method: "GET" });
+  if (!probe.ok) { toast("导出失败：HTTP " + probe.status, "err"); return;
+  }
+  const frame = document.createElement("iframe");
+  frame.style.display = "none";
+  frame.src = url;
+  document.body.appendChild(frame);
+  setTimeout(() => frame.remove(), 60000);
+  toast("已导出 Markdown，请在保存对话框中确认", "ok");
+}
+
+async function liveDelete(id) {
+  const meta = liveSessions.meta.find(s => s.id === id);
+  if (!confirm(`删除会话「${meta?.title || id}」？此操作不可恢复。`)) return;
+  try {
+    const r = await api(`/api/sessions/${encodeURIComponent(id)}/delete`, { method: "POST" });
+    if (liveSessions.currentId === id) await openLoadedSession(r.current_id);
+    await loadSessionList();
+    toast("会话已删除", "ok");
+  } catch (e) {
+    toast("删除失败：" + e.message, "err");
+  }
+}
+
+function liveSessionMenu(x, y, id) {
+  openMenu(x, y, [
+    { label: "重命名", icon: "edit", fn: () => liveRename(id) },
+    { label: "导出 Markdown", icon: "download", fn: () => liveExport(id) },
+    { sep: true },
+    { label: "删除", icon: "trash", danger: true, fn: () => liveDelete(id) },
+  ]);
+}
+
+// AI 头部「更多」菜单在原型里被二次绑定为内联 mock 菜单，Live 下整体换成真实操作。
+// 暂停/终止是 Demo 流程控件，Live 的停止走发送按钮 → /api/stop。
+$("#ai-more").onclick = e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  if (liveSessions.currentId) liveSessionMenu(r.left - 170, r.bottom + 4, liveSessions.currentId);
+};
+
+const _exportSession = exportSession;
+exportSession = function () {
+  if (liveSessions.currentId) return liveExport(liveSessions.currentId);
+  return _exportSession();
 };
 
 /* ---- 模型配置真实接通 ---- */
@@ -620,6 +929,53 @@ renderSettingsTab = function (t) {
   };
 };
 
+/* ---- 设置页：macOS 沙箱开关接真实后端（其余开关仍是原型演示态） ---- */
+const _renderSettingsTabLive = renderSettingsTab;
+renderSettingsTab = function (t) {
+  _renderSettingsTabLive(t);
+  const sw = t.el.querySelector("#set-sandbox");
+  if (!sw || sw.dataset.live) return;
+  sw.dataset.live = "1";
+  // 原型默认把开关显示成开；以 /api/state 的真实后端状态为准。
+  api("/api/sandbox")
+    .then(r => {
+      sw.classList.toggle("on", r.enabled);
+      sw.setAttribute("aria-checked", String(r.enabled));
+      S.sandbox = r.enabled;
+      if (!r.available) {
+        sw.style.opacity = ".4";
+        sw.title = "当前平台不支持（仅 macOS sandbox-exec）";
+      }
+    })
+    .catch(() => {});
+  sw.onclick = async e => {
+    e.stopPropagation(); // 拦掉原型的 demoToast 翻转
+    const enabled = !sw.classList.contains("on");
+    sw.style.pointerEvents = "none";
+    try {
+      const r = await api("/api/sandbox", {
+        method: "POST",
+        body: JSON.stringify({ enabled }),
+      });
+      sw.classList.toggle("on", r.enabled);
+      sw.setAttribute("aria-checked", String(r.enabled));
+      S.sandbox = r.enabled;
+      toast("macOS 沙箱已" + (r.enabled ? "开启 · 工作区外写入将被拦截" : "关闭"), r.enabled ? "ok" : "info");
+    } catch (err) {
+      toast("沙箱切换失败：" + err.message, "err");
+    } finally {
+      sw.style.pointerEvents = "";
+    }
+  };
+  // 原型给同一元素绑了 onkeydown → tg，键盘操作改走真实处理器。
+  sw.onkeydown = e => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      sw.click();
+    }
+  };
+};
+
 /* ---- 集成页：模型分类只展示唯一的 OpenAI 兼容连接 ---- */
 const _renderIntegrationsTab = renderIntegrationsTab;
 renderIntegrationsTab = function (t) {
@@ -660,14 +1016,395 @@ renderIntegrationsTab = function (t) {
   });
 };
 
+/* ---- 内置浏览器：真实本地 iframe + 后端抓取外部页面 ---- */
+// 原型把 localhost 写成硬编码 DOCS_PAGE、外部网址写成「不联网」占位。
+// Live 下：本地服务走真实 iframe；外部页面走 /api/browser/fetch 提取真实正文。
+const BROWSER_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$)/i;
+
+// 收藏种子是 Demo 数据；Live 启动清空，收藏只保留本次会话用户自己加的。
+S.bookmarks.length = 0;
+
+const browserStyle = document.createElement("style");
+browserStyle.textContent = `
+.bm-doc{flex:1;overflow:auto;padding:24px 30px;background:var(--bg)}
+.bm-doc h2{font-size:16px;margin:0 0 4px}
+.bm-doc .u{color:var(--muted);font-size:11px;word-break:break-all;margin-bottom:16px}
+.bm-doc-text{white-space:pre-wrap;font-size:12.5px;line-height:1.75;color:var(--text)}
+.bm-status{flex:1;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px}
+`;
+document.head.appendChild(browserStyle);
+
+function browserExtractPanel(t) {
+  const text = t.pageText || "";
+  if (!text) return null;
+  const ex = document.createElement("div");
+  ex.className = "bm-extract";
+  ex.innerHTML = `<b style="display:flex;align-items:center;gap:6px">${ic("read", 12)} 页面内容提取</b>
+    <div class="sum">${esc(text.slice(0, 140))}…</div>`;
+  const mkBtn = (primary, icon, label) => {
+    const b = document.createElement("button");
+    b.className = "mini-btn" + (primary ? " primary" : "");
+    b.innerHTML = ic(icon, 11) + " " + label;
+    return b;
+  };
+  const item = () => ({
+    src: "browser", icon: "globe", path: t.url, sum: text.slice(0, 80),
+    tokens: Math.ceil(text.length / 4), on: true, upd: clock(),
+  });
+  const b1 = mkBtn(false, "layers", "加入 AI 上下文");
+  b1.onclick = () => { addContext(item(), true); setAiTab("context"); toast("页面已加入上下文", "ok"); };
+  const b2 = mkBtn(true, "spark", "发送给 AI");
+  b2.onclick = () => {
+    addContext(item(), true);
+    gotoView("assistant"); setAiTab("chat");
+    const i = $("#input");
+    i.value = "总结这个页面并指出异常：@" + t.url;
+    i.focus(); autoGrow();
+  };
+  ex.appendChild(b1); ex.appendChild(b2);
+  return ex;
+}
+
+function liveBrowserHome(v, t) {
+  const home = document.createElement("div");
+  home.className = "bm-home";
+  home.innerHTML = `<h2>CodeMate 内置浏览器</h2>
+    <div class="sub">多标签 · 收藏 · 本地服务实时预览 · 外部页面后端抓取正文 · 发送给 AI。</div>
+    <div class="bm-grid"></div>`;
+  const grid = home.querySelector(".bm-grid");
+  for (const b of [...S.bookmarks, { title: "新标签页", url: "about:home" }]) {
+    const c = document.createElement("button");
+    c.className = "bm-card";
+    c.innerHTML = `<span style="color:var(--accent);display:flex">${ic("globe", 15)}</span>
+      <span class="t">${esc(b.title)}</span><span class="u">${esc(b.url)}</span>`;
+    c.onclick = () => {
+      t.url = b.url; t.history.push(b.url); t.hi++;
+      t.title = browserTitle(b.url);
+      renderBrowserTab(t); syncTabs();
+    };
+    grid.appendChild(c);
+  }
+  v.appendChild(home);
+}
+
+async function liveBrowserFile(v, t, seq) {
+  const rel = t.url.slice(5);
+  const frame = document.createElement("iframe");
+  frame.className = "bm-frame";
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.title = "内置浏览器页面";
+  v.appendChild(frame);
+  let content;
+  try {
+    content = await ensureContent(rel);
+  } catch (e) {
+    if (seq !== t._liveSeq) return;
+    if (v.isConnected) v.querySelector(".bm-frame")?.remove();
+    const s = document.createElement("div");
+    s.className = "bm-status";
+    s.textContent = "文件加载失败：" + e.message;
+    v.appendChild(s);
+    return;
+  }
+  if (seq !== t._liveSeq || !v.isConnected) return; // 已被刷新/导航取代
+  const body = md(content);
+  frame.srcdoc = `<!doctype html><html><head><style>body{font-family:system-ui;padding:22px 26px;max-width:760px;margin:0 auto;color:#1a1a1a;line-height:1.7;font-size:14px}pre{background:#f4f4f4;padding:10px;border-radius:8px;overflow:auto}code{font-family:ui-monospace,monospace;font-size:12px}h1{font-size:22px}}</style></head><body>${body}</body></html>`;
+  t.pageText = content.slice(0, 400);
+  const panel = browserExtractPanel(t);
+  if (panel) v.appendChild(panel);
+}
+
+async function liveBrowserHttp(v, t, seq) {
+  const local = BROWSER_LOCAL.test(t.url);
+  if (local) {
+    // 本地开发服务器：直接嵌真实页面（跨端口天然跨源，触达不到主应用）。
+    const frame = document.createElement("iframe");
+    frame.className = "bm-frame";
+    frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-same-origin");
+    frame.title = "内置浏览器页面";
+    frame.src = t.url;
+    v.appendChild(frame);
+  } else {
+    const status = document.createElement("div");
+    status.className = "bm-status";
+    status.id = "bm-status";
+    status.textContent = "正在通过本地后端抓取页面…";
+    v.appendChild(status);
+  }
+
+  // 无论 iframe 与否都抓一份正文：跨源 iframe 自身的 DOM 读不到。
+  let data;
+  try {
+    data = await api("/api/browser/fetch", {
+      method: "POST",
+      body: JSON.stringify({ url: t.url }),
+    });
+  } catch (e) {
+    if (seq !== t._liveSeq) return;
+    const s = v.querySelector("#bm-status");
+    if (s) {
+      s.innerHTML = "";
+      const msg = document.createElement("div");
+      msg.textContent = "抓取失败：" + e.message;
+      const retry = document.createElement("button");
+      retry.className = "mini-btn primary";
+      retry.textContent = "重试";
+      retry.onclick = () => renderBrowserTab(t);
+      s.append(msg, retry);
+    }
+    return;
+  }
+  if (seq !== t._liveSeq) return; // 新一次渲染已开始，丢弃过期响应
+
+  if (data.title) {
+    t.title = data.title;
+    syncTabs();
+  }
+  t.pageText = data.text || "";
+
+  if (!local) {
+    const status = v.querySelector("#bm-status");
+    status?.remove();
+    const doc = document.createElement("div");
+    doc.className = "bm-doc";
+    if (data.text) {
+      doc.innerHTML = `<h2></h2><div class="u"></div><div class="bm-doc-text"></div>`;
+      doc.querySelector("h2").textContent = data.title || browserTitle(t.url);
+      doc.querySelector(".u").textContent = data.final_url || t.url;
+      doc.querySelector(".bm-doc-text").textContent = data.text; // 抓取内容只作数据
+    } else {
+      doc.innerHTML = `<h2></h2><div class="u"></div>`;
+      doc.querySelector("h2").textContent = data.title || browserTitle(t.url);
+      doc.querySelector(".u").textContent = data.final_url || t.url;
+      const note = document.createElement("div");
+      note.className = "fr-help";
+      note.textContent = `非 HTML 资源（${data.content_type || "未知类型"}），无可提取正文，可在系统浏览器中打开。`;
+      doc.appendChild(note);
+    }
+    v.appendChild(doc);
+  }
+  const panel = browserExtractPanel(t);
+  if (panel) v.appendChild(panel);
+}
+
+// 工具栏与原型同构（同名 class 复用样式），只替换内容区的假实现。
+renderBrowserTab = function (t) {
+  const v = t.el;
+  v.innerHTML = "";
+  const bar = document.createElement("div");
+  bar.className = "bm-bar";
+  const mk = (icon, label, fn, dis) => {
+    const b = document.createElement("button");
+    b.className = "icon-btn";
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    b.innerHTML = ic(icon, 13);
+    b.onclick = fn;
+    if (dis) b.style.opacity = ".35";
+    bar.appendChild(b);
+    return b;
+  };
+  mk("chevR", "后退", () => { if (t.hi > 0) { t.hi--; t.url = t.history[t.hi]; renderBrowserTab(t); } }, t.hi <= 0).style.transform = "rotate(180deg)";
+  mk("chevR", "前进", () => { if (t.hi < t.history.length - 1) { t.hi++; t.url = t.history[t.hi]; renderBrowserTab(t); } }, t.hi >= t.history.length - 1);
+  mk("refresh", "刷新", () => { renderBrowserTab(t); });
+  const addr = document.createElement("div");
+  addr.className = "bm-addr";
+  addr.innerHTML = `<span class="lock">${ic(t.url.startsWith("https") ? "lock" : "globe", 11)}</span><input value="${esc(t.url)}" aria-label="地址栏" spellcheck="false">`;
+  addr.querySelector("input").addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    let u = e.currentTarget.value.trim();
+    if (u && !/^(https?:|file:|about:)/.test(u)) u = "https://" + u;
+    t.history = t.history.slice(0, t.hi + 1);
+    t.history.push(u); t.hi++; t.url = u;
+    t.title = browserTitle(u);
+    renderBrowserTab(t); syncTabs();
+  });
+  bar.appendChild(addr);
+  mk("star", "收藏当前页", bookmarkCurrent);
+  mk("external", "在系统浏览器打开", () => {
+    if (t.url.startsWith("http")) { window.open(t.url, "_blank"); toast("已请求系统浏览器打开", "ok"); }
+    else toast("本地页面无需外部打开", "info");
+  });
+  v.appendChild(bar);
+
+  // 单调序号：刷新/导航会触发新渲染，过期的异步响应不得再写入这个标签。
+  const seq = (t._liveSeq || 0) + 1;
+  t._liveSeq = seq;
+  t.pageText = "";
+  if (t.url === "about:home") return liveBrowserHome(v, t);
+  if (t.url.startsWith("file:")) return liveBrowserFile(v, t, seq);
+  return liveBrowserHttp(v, t, seq);
+};
+
+// 侧栏「本地预览」是硬编码的 fastapi-shop 假数据，Live 下整段移除；
+// 打开的页面/收藏两节由真实 S.tabs / S.bookmarks 驱动，保留。
+const _renderSidebarBrowser = _renderSidebar;
+renderSidebar = function () {
+  _renderSidebarBrowser();
+  if (S.view === "browser") {
+    for (const h of document.querySelectorAll("#sb-body .sec-title")) {
+      if (h.textContent.includes("本地预览")) h.parentElement.remove();
+    }
+    return;
+  }
+  if (S.view === "explorer" && S.git.isRepo === false) {
+    // 原型此处固定写「工作区干净」，非仓库工作区会误导。
+    for (const h of document.querySelectorAll("#sb-body .sec-title")) {
+      if (!h.textContent.includes("Git ·")) continue;
+      const empty = h.parentElement.querySelector(".sb-empty");
+      if (empty) empty.textContent = "当前工作区不是 git 仓库 · 打开仓库目录后可用";
+    }
+  }
+  if (S.view !== "assistant") return;
+  const body = $("#sb-body");
+  const search = body?.querySelector(".sb-input");
+  if (!search) return;
+  let list = body.querySelector(".live-session-list");
+  if (!list) {
+    list = document.createElement("div");
+    list.className = "live-session-list";
+    search.after(list);
+  }
+  for (const node of [...body.children]) {
+    if (node !== search && node !== list) node.remove(); // 去掉原型 mock 列表与「历史任务」
+  }
+  drawSessionList();
+};
+
+/* ---- Git · Source Control ---- */
+// 原型把分支/改动/历史写死在 S.git 里，提交走 demoResult 假 hash。
+// Live 下 git.* 换成带 token 的真实请求；其余 Backend 调用仍按原样回退 Demo，
+// 因为 redis/docker/mcp 这些面板后端还没有对应端点。
+const _backendCall = Backend.call.bind(Backend);
+
+Backend.call = async function (name, payload = {}) {
+  if (!name.startsWith("git.")) return _backendCall(name, payload);
+  const ep = API_ENDPOINTS[name];
+  if (!ep) throw new Error("未知端点 " + name);
+  const data = await api(ep.p, { method: ep.m, body: JSON.stringify(payload) });
+  if (name === "git.commit") loadGitStatus().catch(() => {});
+  return { demo: false, data };
+};
+
+let gitStatusSeq = 0;
+
+async function loadGitStatus() {
+  const seq = ++gitStatusSeq;
+  const d = await api("/api/git/status");
+  if (seq !== gitStatusSeq) return; // 只让最后一次响应落地
+  S.git.isRepo = !!d.is_repo;
+  S.git.branch = d.is_repo ? d.branch : "非 git 仓库";
+  S.git.ahead = d.ahead || 0;
+  S.git.behind = d.behind || 0;
+  S.git.changes = d.changes || [];
+  S.git.staged = d.staged || [];
+  S.git.history = d.history || [];
+  if (S.outputLogs) {
+    S.outputLogs.git = S.git.history.map(g => `${g.h} ${g.msg} · ${g.t}`);
+  }
+  syncStatus();
+  if (S.view === "explorer") renderSidebar();
+}
+
+toggleStage = async function (p) {
+  const staged = !S.git.staged.includes(p);
+  try {
+    await api("/api/git/stage", { method: "POST", body: JSON.stringify({ path: p, staged }) });
+    await loadGitStatus();
+    toast(staged ? "已暂存 " + p : "已取消暂存 " + p, "ok");
+  } catch (e) {
+    toast((staged ? "暂存" : "取消暂存") + "失败：" + e.message, "err");
+  }
+};
+
+openDiffFor = async function (path) {
+  try {
+    await ensureContent(path);
+  } catch {
+    FILE_CONTENT[path] = ""; // 已删除的文件：工作区没有内容，只留 HEAD 一侧
+  }
+  try {
+    const d = await api("/api/git/head?path=" + encodeURIComponent(path));
+    ORIG_CONTENT[path] = d.content ?? ""; // HEAD 版本作为 diff 基线
+  } catch (e) {
+    toast("读取基线失败：" + e.message, "err");
+  }
+  return openTab({
+    id: "diff:" + path,
+    kind: "diff",
+    title: "Δ " + path.split("/").pop(),
+    icon: "diff",
+    path,
+    review: S.review.base[path] != null,
+  });
+};
+
+async function liveCreateBranch() {
+  const name = prompt("新分支名（从 " + S.git.branch + " 切出）");
+  if (!name || !name.trim()) return;
+  try {
+    await api("/api/git/branches", {
+      method: "POST",
+      body: JSON.stringify({ name: name.trim(), checkout: true }),
+    });
+    await loadGitStatus();
+    toast("已切到新分支 " + name.trim(), "ok");
+  } catch (e) {
+    toast("新建分支失败：" + e.message, "err");
+  }
+}
+
+async function liveSwitchBranch(name) {
+  try {
+    await api("/api/git/switch", { method: "POST", body: JSON.stringify({ name }) });
+    await loadGitStatus();
+    toast("已切换到 " + name, "ok");
+  } catch (e) {
+    toast("切换分支失败：" + e.message, "err");
+  }
+}
+
+branchMenu = async function (anchor) {
+  const r = anchor.getBoundingClientRect();
+  const items = [];
+  let branches = [];
+  if (S.git.isRepo) {
+    try {
+      branches = (await api("/api/git/branches")).branches || [];
+    } catch (e) {
+      toast("读取分支列表失败：" + e.message, "err");
+    }
+  }
+  for (const name of branches) {
+    if (name !== S.git.branch) items.push({ label: "切换 · " + name, icon: "branch", fn: () => liveSwitchBranch(name) });
+  }
+  if (S.git.isRepo) items.push({ label: "新建分支…", icon: "plus", fn: liveCreateBranch });
+  items.push({ label: "查看历史", icon: "clock", fn: () => { setPanel(true); setPanelTab("output"); S.outputChannel = "git"; renderOutputPanel(); } });
+  items.push({ sep: true }, { label: "刷新 Git 状态", icon: "refresh", fn: () => loadGitStatus().catch(() => {}) });
+  openMenu(r.left, r.bottom + 4, items);
+};
+
+// 输出面板固定挂「Demo」徽标；git 频道现在是真实 git log。
+const _renderOutputPanel = renderOutputPanel;
+renderOutputPanel = function () {
+  _renderOutputPanel();
+  if (S.outputChannel !== "git" || !S.git.isRepo) return;
+  const tag = document.querySelector('.pbody[data-p="output"] .demo-tag');
+  if (tag) { tag.textContent = "本地仓库"; tag.style.color = "var(--ok)"; }
+};
+
 /* ---- 启动：拉真实工作区 ---- */
 loadTree().catch(e => toast("文件树加载失败：" + e.message, "err"));
+loadGitStatus().catch(e => toast("Git 状态加载失败：" + e.message, "err"));
 api("/api/state")
-  .then(s => {
+  .then(async s => {
     S.ws = { name: s.workspace.split("/").pop() || "workspace", path: s.workspace };
     S.perm = s.permission_mode;
     syncStatus();
     renderAiHead();
+    liveSessions.currentId = s.session_id;
+    await loadSessionList();
+    await openLoadedSession(s.session_id);
   })
   .catch(() => {});
 api("/api/model")

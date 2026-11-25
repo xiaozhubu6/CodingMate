@@ -22,6 +22,7 @@ class StubSettings:
         self.model = "test-model"
         self.resolved_model = "test-model"
         self.permission_mode = "workspace_write"
+        self.sandbox = False
         self.effort = "high"
         self.api_key = "stub-key"
         self.base_url = ""
@@ -37,6 +38,28 @@ class StubSettings:
         return self.base_url or None
 
 
+class FakeSession:
+    def __init__(self, sid: str, title: str | None = None) -> None:
+        self.id = sid
+        self.title = title or "会话 " + sid
+        self.workspace = ""
+        self.created_at = time.time()
+
+    def messages_as_dicts(self) -> list[dict]:
+        return [{"role": "user", "blocks": [{"type": "text", "text": "hi"}]}]
+
+
+class FakeStore:
+    def __init__(self) -> None:
+        self.items: dict[str, FakeSession] = {}
+
+    def load(self, workspace: Path, session_id: str) -> FakeSession | None:
+        return self.items.get(session_id)
+
+    def export_markdown(self, session: FakeSession) -> str:
+        return f"# {session.title}\n\n导出正文\n"
+
+
 class StubController:
     """Minimal controller duck-type: emits one text + one gated tool call."""
 
@@ -44,19 +67,54 @@ class StubController:
         self.workspace = workspace
         self.settings = StubSettings()
         self.policy = type("Policy", (), {"mode": "workspace_write"})()
-        self.session = type("Session", (), {"id": "sess-1"})()
+        self.session = FakeSession("sess-1")
+        self.store = FakeStore()
         self.applied_count = 0
+        self.state: dict = {}
 
     def apply_settings(self, settings: object) -> None:
         self.applied_count += 1
         self.settings.applied = settings
 
     def new_session(self):
-        self.session = type("Session", (), {"id": "sess-2"})()
+        self.session = FakeSession("sess-2")
+        self.store.items[self.session.id] = self.session
         return self.session
 
     def list_sessions(self) -> list[dict]:
-        return []
+        return [
+            {"id": s.id, "title": s.title, "created_at": s.created_at}
+            for s in self.store.items.values()
+        ]
+
+    def search_sessions(self, query: str) -> list[dict]:
+        q = query.strip().lower()
+        return [
+            {**m, "match": "标题"}
+            for m in self.list_sessions()
+            if not q or q in m["title"].lower()
+        ]
+
+    def load_session(self, session_id: str) -> bool:
+        loaded = self.store.load(self.workspace, session_id)
+        if loaded is None:
+            return False
+        self.session = loaded
+        return True
+
+    def rename_session(self, session_id: str, title: str) -> bool:
+        target = self.store.items.get(session_id)
+        if target is None:
+            return False
+        target.title = title.strip()
+        if self.session.id == session_id:
+            self.session.title = target.title
+        return True
+
+    def delete_session(self, session_id: str) -> None:
+        self.store.items.pop(session_id, None)
+        if session_id == self.session.id:
+            self.new_session()
 
     def switch_workspace(self, raw: str) -> None:
         path = Path(raw)
@@ -155,6 +213,54 @@ def test_ws_file_serving(client, workspace: Path) -> None:
     assert c.get("/ws/%2e%2e/%2e%2e/etc/passwd").status_code == 403
 
 
+def test_session_management_endpoints(client) -> None:
+    c, bridge = client
+    h = {"X-API-Token": "secret-token"}
+    ctrl = bridge.controller
+    ctrl.store.items["sess-1"] = ctrl.session
+    ctrl.store.items["sess-3"] = FakeSession("sess-3", "排查连接问题")
+
+    ids = {s["id"] for s in c.get("/api/sessions", headers=h).json()["sessions"]}
+    assert ids == {"sess-1", "sess-3"}
+
+    hits = c.get("/api/sessions/search?q=连接", headers=h).json()["sessions"]
+    assert [s["id"] for s in hits] == ["sess-3"]
+
+    # detail of a non-current session loads it controller-side
+    r = c.get("/api/sessions/sess-3", headers=h)
+    assert r.status_code == 200 and r.json()["title"] == "排查连接问题"
+    assert r.json()["messages"][0]["role"] == "user"
+    assert ctrl.session.id == "sess-3"
+    assert c.get("/api/sessions/nope", headers=h).status_code == 404
+
+    r = c.post("/api/sessions/sess-1/load", headers=h)
+    assert r.status_code == 200 and ctrl.session.id == "sess-1"
+    assert c.post("/api/sessions/nope/load", headers=h).status_code == 404
+
+    assert c.post("/api/sessions/sess-3/rename", headers=h, json={"title": "  "}).status_code == 400
+    assert c.post("/api/sessions/sess-3/rename", headers=h, json={"title": "新标题"}).status_code == 200
+    assert ctrl.store.items["sess-3"].title == "新标题"
+    assert c.post("/api/sessions/nope/rename", headers=h, json={"title": "x"}).status_code == 404
+
+    r = c.get("/api/sessions/sess-3/export", headers=h)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/markdown")
+    assert "attachment" in r.headers["content-disposition"]
+    assert "新标题" in r.text
+    assert c.get("/api/sessions/nope/export", headers=h).status_code == 404
+
+    # deleting the current session auto-creates a fresh one
+    r = c.post("/api/sessions/sess-1/delete", headers=h)
+    assert r.status_code == 200 and r.json()["current_id"] == "sess-2"
+    assert "sess-1" not in ctrl.store.items
+    assert c.post("/api/sessions/nope/delete", headers=h).status_code == 404
+
+    bridge.running = True
+    assert c.post("/api/sessions/sess-3/load", headers=h).status_code == 409
+    assert c.post("/api/sessions/sess-3/delete", headers=h).status_code == 409
+    bridge.running = False
+
+
 def test_sessions_and_permission(client) -> None:
     c, bridge = client
     h = {"X-API-Token": "secret-token"}
@@ -163,6 +269,108 @@ def test_sessions_and_permission(client) -> None:
     assert r.json()["mode"] == "read_only"
     assert bridge.controller.settings.permission_mode == "read_only"
     assert c.post("/api/permission-mode", headers=h, json={"decision": "nope"}).status_code == 400
+
+
+def test_browser_fetch_endpoint(client) -> None:
+    """Real loopback HTTP server: extraction, binary short-circuit, errors."""
+    import http.server
+    import socketserver
+
+    page = (
+        "<!doctype html><html><head><title>测试页面 &amp; Co</title>"
+        "<style>.x{color:red}</style><script>alert(1)</script></head>"
+        "<body><nav>导航链接</nav><main><h1>标题一</h1>"
+        "<p>正文段落&nbsp;内容</p><ul><li>条目 A</li><li>条目 B</li></ul>"
+        "</main><footer>页脚</footer></body></html>"
+    )
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - stdlib signature
+            if self.path == "/data.json":
+                payload = b'{"a": 1}'
+                ctype = "application/json"
+            else:
+                payload, ctype = page.encode(), "text/html; charset=utf-8"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):  # silence test stderr
+            pass
+
+    with socketserver.TCPServer(("127.0.0.1", 0), Handler) as httpd:
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        c, _ = client
+        h = {"X-API-Token": "secret-token"}
+        base = f"http://127.0.0.1:{port}"
+
+        assert c.post("/api/browser/fetch", json={"url": base + "/page"}).status_code == 401
+
+        r = c.post("/api/browser/fetch", headers=h, json={"url": base + "/page"})
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == 200 and "text/html" in data["content_type"]
+        assert data["title"] == "测试页面 & Co"  # entities decoded via convert_charrefs
+        text = data["text"]
+        assert "正文段落 内容" in text and "标题一" in text and "条目 A" in text
+        assert "alert" not in text and "color:red" not in text  # script/style stripped
+        assert "导航链接" not in text and "页脚" not in text  # chrome tags skipped
+
+        r = c.post("/api/browser/fetch", headers=h, json={"url": base + "/data.json"})
+        assert r.status_code == 200 and r.json()["text"] == ""
+
+        assert c.post("/api/browser/fetch", headers=h, json={"url": "ftp://example.com/a"}).status_code == 400
+        assert c.post("/api/browser/fetch", headers=h, json={"url": "not a url"}).status_code == 400
+
+        httpd.shutdown()
+        # Closed server port → connection error mapped to a 400, not a 500.
+        r = c.post("/api/browser/fetch", headers=h, json={"url": base + "/dead"})
+        assert r.status_code == 400
+
+
+def test_sandbox_toggle_persists_to_state_and_settings(client, monkeypatch) -> None:
+    from codingagent.server import api as api_mod
+
+    monkeypatch.setattr(api_mod.sandbox, "available", lambda: True)
+    c, bridge = client
+    h = {"X-API-Token": "secret-token"}
+
+    assert c.get("/api/sandbox", headers=h).json() == {"enabled": False, "available": True}
+
+    r = c.post("/api/sandbox", headers=h, json={"enabled": True})
+    assert r.status_code == 200
+    assert r.json()["enabled"] is True
+    assert bridge.controller.state["sandbox"] is True  # Bash 工具实际读取的 key
+    assert bridge.controller.settings.sandbox is True  # 已落盘，重启后保持
+    assert bridge.controller.settings.saved
+
+    c.post("/api/sandbox", headers=h, json={"enabled": False})
+    assert bridge.controller.state["sandbox"] is False
+
+
+def test_sandbox_enable_rejected_when_unavailable(client, monkeypatch) -> None:
+    from codingagent.server import api as api_mod
+
+    monkeypatch.setattr(api_mod.sandbox, "available", lambda: False)
+    c, bridge = client
+    h = {"X-API-Token": "secret-token"}
+    r = c.post("/api/sandbox", headers=h, json={"enabled": True})
+    assert r.status_code == 400
+    assert bridge.controller.state.get("sandbox") is not True
+
+
+def test_state_reports_sandbox(client) -> None:
+    c, bridge = client
+    h = {"X-API-Token": "secret-token"}
+    data = c.get("/api/state", headers=h).json()
+    assert data["sandbox"] is False
+    assert "sandbox_available" in data
+    bridge.controller.state["sandbox"] = True
+    assert c.get("/api/state", headers=h).json()["sandbox"] is True
 
 
 def test_bridge_event_flow_with_approval(workspace: Path) -> None:

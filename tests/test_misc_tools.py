@@ -38,7 +38,7 @@ def test_send_user_message_uses_notify(tmp_path: Path) -> None:
 def test_config_read_and_write(tmp_path: Path) -> None:
     ctx = ToolContext(workspace=tmp_path)
     empty = ConfigTool().execute({}, ctx)
-    assert "{}" in empty.output
+    assert '"sandbox": false' in empty.output
 
     updated = ConfigTool().execute({"key": "effort", "value": "low"}, ctx)
     assert not updated.is_error
@@ -46,6 +46,21 @@ def test_config_read_and_write(tmp_path: Path) -> None:
 
     rejected = ConfigTool().execute({"key": "api_key", "value": "x"}, ctx)
     assert rejected.is_error
+
+
+def test_config_sandbox_writes_top_level_state(tmp_path: Path) -> None:
+    # Bash/任务/插件读的是 state["sandbox"]，不是 state["config"]["sandbox"]
+    ctx = ToolContext(workspace=tmp_path)
+    result = ConfigTool().execute({"key": "sandbox", "value": True}, ctx)
+    assert not result.is_error
+    assert ctx.state["sandbox"] is True
+    assert "sandbox" not in ctx.state.get("config", {})
+
+    view = ConfigTool().execute({}, ctx)
+    assert '"sandbox": true' in view.output
+
+    ConfigTool().execute({"key": "effort", "value": "low"}, ctx)
+    assert ctx.state["config"]["effort"] == "low"  # 其他键仍走 config 子表
 
 
 def test_structured_output_accepts_valid_data(tmp_path: Path) -> None:

@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CodeMate · AI Native IDE 原型 v4</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/mascot/buck/favicon/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/mascot/buck/favicon/favicon-256.png">
 <style>
 :root{
   --font-ui:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
@@ -74,7 +76,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .wdots i{width:11px;height:11px;border-radius:50%;display:block}
 .wdots i:nth-child(1){background:#ff5f57}.wdots i:nth-child(2){background:#febc2e}.wdots i:nth-child(3){background:#28c840}
 #tb-logo{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px;letter-spacing:.2px}
-#tb-logo .mark{width:22px;height:22px;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:center;color:var(--brand);flex-shrink:0}
+#tb-logo .mark{width:22px;height:22px;border-radius:6px;object-fit:contain;display:block;flex-shrink:0}
 #tb-proj{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px;min-width:0}
 #tb-proj b{color:var(--text);font-weight:600}
 #tb-branch{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:11.5px;font-family:var(--font-mono);padding:2px 8px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
@@ -682,7 +684,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div id="app">
   <header id="titlebar">
     <div class="wdots" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div id="tb-logo"><span class="mark" data-ic="logo"></span>CodeMate</div>
+    <div id="tb-logo"><img class="mark" src="assets/mascot/buck/states/24/working@2x.png" alt="">CodeMate</div>
     <div id="tb-proj"><span data-ic="folder"></span><b id="tb-proj-name">fastapi-shop</b><span id="tb-proj-path" class="mono">~/Devlop/fastapi-shop</span></div>
     <button id="tb-branch" title="当前分支 · 点击打开 Git 面板"><span data-ic="branch"></span><span id="tb-branch-name">fix/redis-conn</span></button>
     <button id="cmd-center" aria-label="快速命令入口"><span data-ic="search"></span><span class="grow" style="text-align:left">搜索文件、命令、会话…</span><span class="kbd">⌘K</span></button>
@@ -720,7 +722,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <aside id="ai">
       <div id="ai-head">
         <div class="row1">
-          <span class="avatar" style="width:20px;height:20px;border-radius:6px"><img id="ai-codey" class="codey-av" src="assets/mascot/expr-idle.png" alt="Codey"></span>
+          <span class="avatar" style="width:20px;height:20px;border-radius:6px"><img id="ai-codey" class="codey-av" src="assets/mascot/buck/states/20/idle@2x.png" alt="Buck"></span>
           <span id="ai-title" class="grow">修复 Redis 连接问题</span>
           <button class="icon-btn" id="ai-new" aria-label="新建会话" data-ic="plus"></button>
           <button class="icon-btn" id="ai-more" aria-label="会话更多操作" data-ic="dots"></button>
@@ -763,7 +765,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <span class="sb-item click" id="st-branch"><span data-ic="branch"></span><span id="st-branch-name">fix/redis-conn</span></span>
     <span class="sb-item click" id="st-sync"><span data-ic="sync"></span><span id="st-sync-txt">0↓ 2↑</span></span>
     <span class="sb-item click" id="st-problems"><span data-ic="err"></span><span id="st-problems-n">2</span><span data-ic="warn"></span><span id="st-warn-n">1</span></span>
-    <span class="sb-item" id="st-agent"><img id="st-codey" class="codey-av" src="assets/mascot/expr-idle.png" alt=""><span id="st-agent-label">Idle</span></span>
+    <span class="sb-item" id="st-agent"><img id="st-codey" class="codey-av" src="assets/mascot/buck/states/14/idle@2x.png" alt=""><span id="st-agent-label">Idle</span></span>
     <span class="sb-right">
       <span class="sb-item" id="st-lang">Python</span>
       <span class="sb-item" id="st-enc">UTF-8 · LF</span>
@@ -780,7 +782,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div id="ctx-menu" role="menu"></div>
 <div id="notif-pop"></div>
 <div id="firstrun"><div class="fr-card">
-  <div class="fr-top"><div class="fr-logo"><img class="codey-av" src="assets/mascot/codey-head.png" alt="Codey"></div><div><h2>欢迎使用 CodeMate</h2><div class="fr-sub" style="margin:0">Code Together. Build Brighter. · 三步开始委托</div></div></div>
+  <div class="fr-top"><div class="fr-logo"><img class="codey-av" src="assets/mascot/buck/states/38/idle@2x.png" alt="Buck"></div><div><h2>欢迎使用 CodeMate</h2><div class="fr-sub" style="margin:0">Code Together. Build Brighter. · 三步开始委托</div></div></div>
   <div class="fs-dots"><div class="fs on"></div><div class="fs"></div><div class="fs"></div></div>
   <div class="fs-label"><span>1 · Workspace</span><span>2 · Model</span><span>3 · Tools</span></div>
   <div class="fr-pane" data-fr="0"></div>
@@ -802,7 +804,6 @@ const clock=()=>{const d=new Date();return String(d.getHours()).padStart(2,"0")+
 const kt=n=>n>=1000?(n/1000).toFixed(1)+"k":String(n);
 function kb(el){el.tabIndex=0;el.setAttribute("role","button");el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click()}});return el}
 const IC={
-logo:'<g fill="currentColor" stroke="none"><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(45 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(90 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(135 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(180 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(225 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(270 8 8)"/><ellipse cx="8" cy="2.7" rx="1.75" ry="2.4" transform="rotate(315 8 8)"/></g><path d="M6.6 6.7L5.3 8l1.3 1.3M9.4 6.7L10.7 8l-1.3 1.3M8.6 6.3l-1.2 3.4" stroke-width="1.1"/>',
 folder:'<path d="M2 4a1 1 0 011-1h4l2 2h6a1 1 0 011 1v7a1 1 0 01-1 1H3a1 1 0 01-1-1V4z"/>',
 branch:'<circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="6" r="1.6"/><path d="M5 5.6v4.8M11 7.6c0 2-2.5 2.4-4.4 2.6"/>',
 search:'<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L14 14"/>',
@@ -904,7 +905,9 @@ const S={
 const PERMS={read_only:"只读",workspace_write:"工作区可写",full_access:"全放行"};
 const MODELS=["claude-sonnet-4-5","claude-opus-4-1","claude-haiku-4-5","grok-4","kimi-k2","qwen3-max"];
 const AGENT_STATES={idle:"Idle",planning:"Planning",running:"Running",waitingapproval:"WaitingApproval",waitinginput:"WaitingInput",paused:"Paused",completed:"Completed",failed:"Failed",cancelled:"Cancelled"};
-const CODEY_EXPR={idle:"idle",planning:"planning",running:"running",waitingapproval:"approval",waitinginput:"ready",paused:"paused",completed:"completed",failed:"failed",cancelled:"paused"};
+const CODEY_EXPR={idle:"idle",planning:"working",running:"working",waitingapproval:"approval",waitinginput:"waiting",paused:"waiting",completed:"done",failed:"error",cancelled:"error"};
+const BUCK_ART=[...new Set(Object.values(CODEY_EXPR))];
+const buckSrc=(tier,st)=>{const a=CODEY_EXPR[st]||(BUCK_ART.includes(st)?st:"idle");return "assets/mascot/buck/states/"+tier+"/"+a+"@2x.png"};
 
 /* ===== FastAPI 项目种子 ===== */
 const FILE_CONTENT={
@@ -1178,9 +1181,8 @@ function setAgentState(st){
     const el=$(id);el.className="agent-badge st-"+st+(pulse?" pulse":"");$(lab).textContent=label;
   }
   const sb=$("#st-agent");sb.className="sb-item st-"+st;$("#st-agent-label").textContent=label;
-  const expr="assets/mascot/expr-"+(CODEY_EXPR[st]||"idle")+".png";
-  const av=$("#ai-codey");if(av)av.src=expr;
-  const stc=$("#st-codey");if(stc)stc.src=expr;
+  const av=$("#ai-codey");if(av)av.src=buckSrc(20,st);
+  const stc=$("#st-codey");if(stc)stc.src=buckSrc(14,st);
   const send=$("#btn-send");
   const active=["planning","running","waitingapproval","waitinginput"].includes(st);
   S.running=active;
@@ -2462,7 +2464,7 @@ async function decideApproval(ap,ok,remember,autoNote){
 function curSession(){return S.sessions[S.sessionId]}
 function msgWrap(m){
   const wrap=document.createElement("div");wrap.className="msg msg-"+m.role;
-  if(m.role==="agent"){wrap.innerHTML=`<span class="avatar"><img class="codey-av" src="assets/mascot/codey-head.png" alt="Codey"></span>`;const b=document.createElement("div");b.className="body";b.appendChild(m.el);wrap.appendChild(b)}
+  if(m.role==="agent"){wrap.innerHTML=`<span class="avatar"><img class="codey-av" src="${buckSrc(24,"idle")}" alt="Buck"></span>`;const b=document.createElement("div");b.className="body";b.appendChild(m.el);wrap.appendChild(b)}
   else{const b=document.createElement("div");b.className="bubble";b.appendChild(m.el);wrap.appendChild(b)}
   return wrap;
 }
@@ -2487,7 +2489,7 @@ function renderMsgs(){
   const host=$("#msgs");host.innerHTML="";
   for(const m of curSession().msgs)host.appendChild(msgWrap(m));
   if(!curSession().msgs.length){
-    host.innerHTML=`<div class="empty" style="padding:30px 16px"><img class="e-codey" src="assets/mascot/expr-idle.png" alt="Codey">描述一个任务开始委托<br><span style="font-size:10.5px">例如：/health 偶发 ConnectionError，帮我排查并修复<br>支持 @ 引用文件 · / 快捷命令 · Plan 模式</span><br><span style="font-size:10.5px;color:var(--brand)">Code Together. Build Brighter.</span></div>`;
+    host.innerHTML=`<div class="empty" style="padding:30px 16px"><img class="e-codey" src="${buckSrc(88,"approval")}" alt="Buck">描述一个任务开始委托<br><span style="font-size:10.5px">例如：/health 偶发 ConnectionError，帮我排查并修复<br>支持 @ 引用文件 · / 快捷命令 · Plan 模式</span><br><span style="font-size:10.5px;color:var(--brand)">Code Together. Build Brighter.</span></div>`;
   }
   scrollMsgs();
 }
@@ -3544,6 +3546,7 @@ function renderSettingsTab(t){
     const row=document.createElement("div");row.className="switch-row";
     row.innerHTML=`<span class="switch${S[key]?" on":""}" role="switch" aria-checked="${!!S[key]}" tabindex="0"></span><span><b style="font-size:12px">${label}</b><div class="fr-help" style="margin:0">${desc}</div></span>`;
     const sw=row.querySelector(".switch");
+    if(key==="sandbox")sw.id="set-sandbox";
     const tg=()=>{S[key]=!S[key];sw.classList.toggle("on",S[key]);sw.setAttribute("aria-checked",S[key]);demoToast(label+(S[key]?" 已开启":" 已关闭"))};
     sw.onclick=tg;sw.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();tg()}};
     sws.appendChild(row);
@@ -3598,15 +3601,16 @@ function renderDocTab(t){
   const col=document.createElement("div");col.className="doc-col";sc.appendChild(col);
   col.innerHTML=`<h2>CodeMate V1.0 · 设计说明</h2>
    <div class="doc-sub">AI Native IDE 原型 · 五区布局：活动栏 / 侧栏 / 编辑器中心 / 右侧 AI 面板 / 底部面板。编辑器是核心，AI 是停靠在右侧的协作者。</div>
-   <h3>${ic("spark",14)} 品牌与吉祥物 · Codey</h3>
-   <div class="fr-help">产品 CodeMate · 吉祥物 Codey（小猴子程序员：黑卫衣 + 眼镜 + 胸前金色 &lt;/&gt; + 向日葵金耳机）· 口号 Code Together. Build Brighter.<br>品牌色：深空黑 #17191F · 向日葵金 #F5B82E（--brand）· 猴子棕 #98613E · 奶油白 #F1E8D9。向日葵为品牌基因（logo 花瓣），不再作为角色主体。</div>
+   <h3>${ic("spark",14)} 品牌与吉祥物 · Buck</h3>
+   <div class="fr-help">产品 CodeMate · 吉祥物 Buck（河狸工程师：向日葵金毛 + 奶油肚皮 + 蓝灰方巾 + 两颗门牙 + 深棕扁尾）· 口号 Code Together. Build Brighter.<br>品牌色：深空黑 #17191F · 向日葵金 #F5B82E（--brand）· 猴子棕 #98613E · 奶油白 #F1E8D9。形象源图与出图脚本在 <span class="mono">assets/mascot/buck/bitmap/</span>，界面用的 PNG 由 build.py 同步到 <span class="mono">web/assets/mascot/buck/</span>。</div>
    <table class="map-table"><tr><th>资产</th><th>路径</th><th>用途</th></tr>
-   <tr><td>标准角色图</td><td class="mono">assets/mascot/codey-main.png</td><td>主视觉 · 后续所有衍生生成的参考图</td></tr>
-   <tr><td>三视图</td><td class="mono">assets/mascot/codey-turnaround.png</td><td>建模 / 周边一致性参考</td></tr>
-   <tr><td>头部头像</td><td class="mono">assets/mascot/codey-head.png</td><td>AI 消息头像 · 欢迎页</td></tr>
-   <tr><td>表情库 4×3</td><td class="mono">assets/mascot/codey-expressions.png</td><td>源图 · 单张裁切为 expr-*.png</td></tr></table>
-   <table class="map-table"><tr><th>Agent 状态</th><th>表情资产</th></tr>
-   ${Object.entries(CODEY_EXPR).map(([k,v])=>`<tr><td class="mono">${k}</td><td class="mono">expr-${v}.png</td></tr>`).join("")}</table>
+   <tr><td>状态图</td><td class="mono">assets/mascot/buck/states/{14,20,24,38,88}/{state}@2x.png</td><td>状态栏 / 面板头像 / 消息头像 / 欢迎页 / 空态，按渲染尺寸选档</td></tr>
+   <tr><td>favicon</td><td class="mono">assets/mascot/buck/favicon/favicon-{16,32,48,64,128,256}.png</td><td>标签页图标 · ≤32px 走只含头部的 micro 档</td></tr>
+   <tr><td>品牌标记</td><td class="mono">assets/mascot/buck/bitmap/mark/mark.png</td><td>仓库内交付物 · 对外物料与 splash</td></tr>
+   <tr><td>字标组合</td><td class="mono">assets/mascot/buck/bitmap/lockup/lockup-{dark,light}.png</td><td>仓库内交付物 · 真实字体排版，非 AI 出图</td></tr>
+   <tr><td>应用图标</td><td class="mono">assets/mascot/buck/bitmap/icon/icon-{16…1024}.png</td><td>仓库内交付物 · 桌面端打包取用</td></tr></table>
+   <table class="map-table"><tr><th>Agent 状态</th><th>形象</th></tr>
+   ${Object.entries(CODEY_EXPR).map(([k,v])=>`<tr><td class="mono">${k}</td><td class="mono">states/{tier}/${v}@2x.png</td></tr>`).join("")}</table>
    <h3>${ic("files",14)} 信息架构</h3>
    <table class="map-table"><tr><th>区域</th><th>内容</th></tr>
    <tr><td>Activity Bar</td><td>Explorer · AI Assistant · Runtime · Browser · Integrations · 底部设置</td></tr>
@@ -3630,6 +3634,7 @@ const PARITY_V4=[
  ["Context 注入管理","engine/context + memory","🟡","有压缩与记忆；逐项开关/token 预算为前端领先"],
  ["Activity 全记录","JSONL 会话落盘","✅","可从 JSONL 重建"],
  ["Diff Review / hunk / 撤销","app/git_ops + engine/session rewind","🟡","rewind 有；hunk 级应用 API 缺失"],
+ ["Git 状态/暂存/提交/分支","server/api.py /api/git/* + app/git_ops.py","✅","面板与斜杠命令共用一份仓库状态；不提供 force/reset/删分支"],
  ["审批令牌 scope/过期","security/approval_tokens.py","✅","expires_at / max_uses 已实现"],
  ["检查点恢复范围","engine/session.py fork/rewind","🟡","仅会话回退；文件快照 API 缺失"],
  ["终端 Agent 联动","engine 后台 Bash","✅","后台任务输出缓冲已实现"],
