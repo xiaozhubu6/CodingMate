@@ -9,9 +9,14 @@ import time
 import webbrowser
 from typing import Any
 
-from codingagent.app.settings import Settings
+from codingagent.app.settings import CONFIG_DIR, Settings
 from codingagent.server.api import create_app
 from codingagent.server.bridge import ServerBridge
+
+# Persistent WebView storage so logins in native browser windows survive
+# restarts. macOS cocoa ignores storage_path (uses the system default store
+# when not in private mode); Windows WebView2 uses this folder directly.
+_WEBVIEW_STORAGE = str(CONFIG_DIR / "webview-data")
 
 
 def _free_port() -> int:
@@ -62,7 +67,10 @@ def _open_window(url: str) -> bool:
         height=900,
         min_size=(1024, 700),
     )
-    webview.start()
+    # private_mode=False keeps cookies/localStorage: without it the cocoa
+    # backend wipes the default data store on every window, including child
+    # browser windows, so logins would not persist.
+    webview.start(private_mode=False, storage_path=_WEBVIEW_STORAGE)
     return True
 
 

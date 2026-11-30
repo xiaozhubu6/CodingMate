@@ -34,6 +34,21 @@ let thinkEl = null;
 let thinkBuf = "";
 let rafPending = false;
 const toolCards = new Map();
+// tool_result 事件只带 id，名称/参数在这里按 id 关联（见 onmessage）。
+const toolCalls = new Map();
+const HTML_PATH_RE = /\.html?$/i;
+
+// AI 新建/覆盖 HTML 文件后，自动在内置浏览器开真实渲染预览；已存在的标签只刷新。
+function autoOpenHtmlFromTool(name, args, isError) {
+  if (isError || !/write|edit/i.test(name)) return;
+  const rel = String(args?.path || "").replace(/^\.\//, "");
+  if (!HTML_PATH_RE.test(rel)) return;
+  delete FILE_CONTENT[rel]; // 强制下次 ensureContent 重新拉取磁盘新内容
+  const existed = S.tabs.some(x => x.id === "br:file:" + rel);
+  const t = openBrowserTab("file:" + rel);
+  gotoView("browser");
+  if (existed) renderBrowserTab(t); // 新标签 openTab 已渲染过；旧标签手动刷新
+}
 
 /* marked v12 不带消毒；白名单清洗模型/工具返回的 HTML，守住 XSS 边界。 */
 const MD_ALLOWED = new Set("A B BLOCKQUOTE BR CODE DEL DIV EM H1 H2 H3 H4 H5 H6 HR I IMG INPUT KBD LI MARK OL P PRE SPAN STRONG TABLE TBODY TD TH THEAD TR UL".split(" "));
@@ -204,9 +219,12 @@ es.onmessage = (e) => {
       });
       addMsgEl("agent", card);
       toolCards.set(ev.id, card);
+      toolCalls.set(ev.id, { name: ev.name, args: ev.args });
       break;
     }
     case "tool_result": {
+      const call = toolCalls.get(ev.id);
+      if (call) autoOpenHtmlFromTool(call.name, call.args, ev.is_error);
       const card = toolCards.get(ev.id);
       if (card) {
         card._setState(ev.is_error ? "failed" : "done");
@@ -240,6 +258,7 @@ es.onmessage = (e) => {
       addLog("info", "agent", "回合结束 · " + (ev.summary?.stop_reason || ""));
       loadSessionList().catch(() => {});
       loadGitStatus().catch(() => {});
+      loadTree().catch(() => {}); // 新建/删除的文件要在侧栏出现
       break;
     case "error":
       closeStream();
@@ -1016,10 +1035,13 @@ renderIntegrationsTab = function (t) {
   });
 };
 
-/* ---- 内置浏览器：真实本地 iframe + 后端抓取外部页面 ---- */
-// 原型把 localhost 写成硬编码 DOCS_PAGE、外部网址写成「不联网」占位。
-// Live 下：本地服务走真实 iframe；外部页面走 /api/browser/fetch 提取真实正文。
+/* ---- 内置浏览器：本地 iframe 实时预览 + 外部站点原生窗口（回退：后端抓取正文） ---- */
+// 本地服务走真实 iframe；桌面外壳下外部站点开 pywebview 原生子窗口（真渲染/可登录）；
+// 纯浏览器模式或开窗失败时回退 /api/browser/fetch 提取正文。
 const BROWSER_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$)/i;
+
+// 桌面外壳（pywebview）内：外部站点走真实原生子窗口；纯浏览器模式回退到正文抓取。
+const nativeSupport = api("/api/browser/native").then(d => !!d.supported).catch(() => false);
 
 // 收藏种子是 Demo 数据；Live 启动清空，收藏只保留本次会话用户自己加的。
 S.bookmarks.length = 0;
@@ -1069,7 +1091,7 @@ function liveBrowserHome(v, t) {
   const home = document.createElement("div");
   home.className = "bm-home";
   home.innerHTML = `<h2>CodeMate 内置浏览器</h2>
-    <div class="sub">多标签 · 收藏 · 本地服务实时预览 · 外部页面后端抓取正文 · 发送给 AI。</div>
+    <div class="sub">多标签 · 收藏 · 本地服务实时预览 · 外部页面真实原生窗口（可登录交互）· 发送给 AI。</div>
     <div class="bm-grid"></div>`;
   const grid = home.querySelector(".bm-grid");
   for (const b of [...S.bookmarks, { title: "新标签页", url: "about:home" }]) {
@@ -1091,7 +1113,6 @@ async function liveBrowserFile(v, t, seq) {
   const rel = t.url.slice(5);
   const frame = document.createElement("iframe");
   frame.className = "bm-frame";
-  frame.setAttribute("sandbox", "allow-scripts");
   frame.title = "内置浏览器页面";
   v.appendChild(frame);
   let content;
@@ -1107,14 +1128,80 @@ async function liveBrowserFile(v, t, seq) {
     return;
   }
   if (seq !== t._liveSeq || !v.isConnected) return; // 已被刷新/导航取代
-  const body = md(content);
-  frame.srcdoc = `<!doctype html><html><head><style>body{font-family:system-ui;padding:22px 26px;max-width:760px;margin:0 auto;color:#1a1a1a;line-height:1.7;font-size:14px}pre{background:#f4f4f4;padding:10px;border-radius:8px;overflow:auto}code{font-family:ui-monospace,monospace;font-size:12px}h1{font-size:22px}}</style></head><body>${body}</body></html>`;
-  t.pageText = content.slice(0, 400);
+  if (HTML_PATH_RE.test(rel)) {
+    // 真实 HTML：原样渲染（与预览标签同一套沙箱与相对资源基址），不再当文本转义。
+    frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups");
+    frame._bmRel = rel;
+    frame.srcdoc = injectBase(content, baseTag(rel));
+    t.pageText = content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
+  } else {
+    frame.setAttribute("sandbox", "allow-scripts");
+    const body = md(content);
+    frame.srcdoc = `<!doctype html><html><head><style>body{font-family:system-ui;padding:22px 26px;max-width:760px;margin:0 auto;color:#1a1a1a;line-height:1.7;font-size:14px}pre{background:#f4f4f4;padding:10px;border-radius:8px;overflow:auto}code{font-family:ui-monospace,monospace;font-size:12px}h1{font-size:22px}}</style></head><body>${body}</body></html>`;
+    t.pageText = content.slice(0, 400);
+  }
   const panel = browserExtractPanel(t);
   if (panel) v.appendChild(panel);
 }
 
 async function liveBrowserHttp(v, t, seq) {
+  // 桌面外壳：外部站点用真实原生窗口；开窗失败或纯浏览器模式回退到正文抓取。
+  if (!BROWSER_LOCAL.test(t.url) && await nativeSupport) {
+    return liveBrowserNative(v, t, seq);
+  }
+  return liveBrowserFetch(v, t, seq);
+}
+
+// 真实原生子窗口（WKWebView/WebView2）：可登录、可交互、Cookie 跨启动保留。
+async function liveBrowserNative(v, t, seq) {
+  const status = document.createElement("div");
+  status.className = "bm-status";
+  status.id = "bm-status";
+  status.innerHTML = `<div style="font-size:13px">正在打开原生浏览器窗口…</div>`;
+  v.appendChild(status);
+
+  try {
+    await api("/api/browser/open", {
+      method: "POST",
+      body: JSON.stringify({ url: t.url }),
+    });
+  } catch (e) {
+    if (seq !== t._liveSeq || !v.isConnected) return;
+    status.remove();
+    return liveBrowserFetch(v, t, seq);
+  }
+  if (seq !== t._liveSeq || !v.isConnected) return;
+
+  const reopen = document.createElement("button");
+  reopen.className = "mini-btn primary";
+  reopen.textContent = "重新打开 / 置前窗口";
+  reopen.onclick = () => api("/api/browser/open", {
+    method: "POST", body: JSON.stringify({ url: t.url }),
+  }).then(() => toast("原生窗口已置前", "ok")).catch(err => toast(err.message, "err"));
+  const sysOpen = document.createElement("button");
+  sysOpen.className = "mini-btn";
+  sysOpen.textContent = "在系统浏览器打开";
+  sysOpen.onclick = () => { window.open(t.url, "_blank"); };
+  status.innerHTML = `<div style="font-size:13px;font-weight:600;color:var(--text)">真实页面已在独立原生窗口打开</div>
+    <div style="font-size:11px;word-break:break-all;max-width:480px">${esc(t.url)}</div>
+    <div style="font-size:11px;max-width:420px">独立窗口由系统 WebView 渲染，支持登录、交互与下载，登录态会保留。关闭窗口后可在此重新打开。</div>`;
+  status.append(reopen, sysOpen);
+
+  // 后台仍抓一份正文，保住「加入 AI 上下文 / 发送给 AI」；失败静默，真实窗口才是主界面。
+  try {
+    const fetched = await api("/api/browser/fetch", {
+      method: "POST",
+      body: JSON.stringify({ url: t.url }),
+    });
+    if (seq !== t._liveSeq || !v.isConnected) return;
+    if (fetched.title) { t.title = fetched.title; syncTabs(); }
+    t.pageText = fetched.text || "";
+    const panel = browserExtractPanel(t);
+    if (panel) v.appendChild(panel);
+  } catch { /* 正文提取是附加能力，开窗已成功 */ }
+}
+
+async function liveBrowserFetch(v, t, seq) {
   const local = BROWSER_LOCAL.test(t.url);
   if (local) {
     // 本地开发服务器：直接嵌真实页面（跨端口天然跨源，触达不到主应用）。

@@ -469,6 +469,22 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         except FetchError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.get("/api/browser/native", dependencies=[auth])
+    async def browser_native() -> dict[str, Any]:
+        from codingagent.server import native_window
+
+        # Tells the UI whether external sites open in a real native window.
+        return {"supported": native_window.supported()}
+
+    @app.post("/api/browser/open", dependencies=[auth])
+    async def browser_open(body: FetchBody) -> dict[str, Any]:
+        from codingagent.server import native_window
+
+        try:
+            return await asyncio.to_thread(native_window.open_external, body.url)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     # -- workspace file serving (preview) ----------------------------------
     # Read-only, no token: sandboxed preview iframes resolve relative
     # resources (css/js/images) against this route and cannot attach the
