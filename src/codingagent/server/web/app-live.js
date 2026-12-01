@@ -272,17 +272,51 @@ es.onmessage = (e) => {
 };
 
 /* ---- 发送 / 停止（接管模拟流） ---- */
+function readAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("读取失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+// 附件先进后端换 id，/api/send 再把 id 变成模型块；失败时不发送、不丢附件。
+async function uploadAttachments() {
+  const ids = [];
+  for (const a of S.attach) {
+    const body = a.file
+      ? { name: a.name, kind: "media", data: await readAsDataURL(a.file) }
+      : { name: a.name, kind: "text", data: a.text };
+    const r = await api("/api/attach", { method: "POST", body: JSON.stringify(body) });
+    ids.push(r.id);
+  }
+  return ids;
+}
+
 async function liveSend() {
   const inp = $("#input");
   const text = inp.value.trim();
   if (!text) return;
   closeAt(); closeSlash();
-  userMsg(text);
+  let ids;
+  try {
+    ids = await uploadAttachments();
+  } catch (e) {
+    toast("附件上传失败：" + e.message, "err");
+    return;
+  }
+  userMsg(text, S.attach);
   inp.value = "";
   autoGrow();
   setAgentState("running");
+  S.attach.length = 0;
+  renderAttach();
   try {
-    await api("/api/send", { method: "POST", body: JSON.stringify({ text }) });
+    await api("/api/send", {
+      method: "POST",
+      body: JSON.stringify({ text, attachments: ids }),
+    });
   } catch (e) {
     setAgentState("idle");
     toast("发送失败：" + e.message, "err");
@@ -295,6 +329,39 @@ $("#btn-send").onclick = () => {
   } else {
     liveSend();
   }
+};
+
+/* ---- 附件：图片/PDF 保留 File 发送时读 dataURL；文本直接读入 ---- */
+const MEDIA_ATTACH_RE = /\.(png|jpe?g|gif|webp|pdf)$/i;
+
+function stashAttachFile(f) {
+  S.attach.push({ name: f.name, img: /\.(png|jpe?g|gif|webp)$/i.test(f.name), file: f });
+  renderAttach();
+}
+
+$("#file-input").onchange = async e => {
+  for (const f of e.target.files) {
+    if (MEDIA_ATTACH_RE.test(f.name)) {
+      if (f.size > 20 * 1024 * 1024) { toast(f.name + " 超过 20MB，已跳过", "warn"); continue; }
+      stashAttachFile(f);
+      continue;
+    }
+    if (f.size > 512 * 1024) { toast(f.name + " 超过 512KB，已跳过", "warn"); continue; }
+    S.attach.push({ name: f.name, text: await f.text() });
+    renderAttach();
+  }
+  e.target.value = "";
+};
+
+$("#img-input").onchange = e => {
+  let added = 0;
+  for (const f of e.target.files) {
+    if (f.size > 20 * 1024 * 1024) { toast(f.name + " 超过 20MB，已跳过", "warn"); continue; }
+    stashAttachFile(f);
+    added++;
+  }
+  e.target.value = "";
+  if (added) toast("已附加 · 发送时随消息上传", "ok");
 };
 
 /* ---- 文件树 / 打开文件 ---- */
@@ -337,6 +404,128 @@ window.saveFileLive = async (rel, content) => {
     if (t.kind === "preview" && t.path === rel) renderPreviewTab(t);
   }
 };
+
+/* ---- 文件操作：新建 / 重命名 / 删除 / 全局搜索走真实端点 ---- */
+function closeTabsForPath(path) {
+  for (const id of ["file:" + path, "preview:" + path, "diff:" + path, "br:file:" + path]) {
+    closeTab(id);
+  }
+}
+
+async function liveRenameFile(path) {
+  const next = prompt("重命名 / 移动到（相对路径）", path);
+  if (!next || !next.trim() || next.trim() === path) return;
+  const newPath = next.trim();
+  try {
+    await api("/api/files/rename", {
+      method: "POST",
+      body: JSON.stringify({ path, new_path: newPath }),
+    });
+    closeTabsForPath(path);
+    await loadTree();
+    toast("已重命名为 " + newPath, "ok");
+    openFile(newPath);
+  } catch (e) {
+    toast("重命名失败：" + e.message, "err");
+  }
+}
+
+async function liveDeleteFile(path) {
+  if (!confirm(`删除「${path}」？此操作不可恢复。`)) return;
+  try {
+    await api("/api/files/delete", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    });
+    closeTabsForPath(path);
+    await loadTree();
+    toast("已删除 " + path, "ok");
+  } catch (e) {
+    toast("删除失败：" + e.message, "err");
+  }
+}
+
+newFileDialog = function (isDir) {
+  openDrawer(`<div class="ov-title">${ic(isDir ? "folder" : "read", 15)} 新建${isDir ? "文件夹" : "文件"}</div>
+   <div class="ov-sub">创建于当前工作区 ${esc(S.ws.path)}</div>
+   <div class="fr-field"><label>名称${isDir ? "" : "（含相对路径）"}</label><input id="nf-name" placeholder="${isDir ? "app/utils" : "app/utils/helpers.py"}"></div>
+   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini-btn" id="nf-cancel">取消</button><button class="mini-btn primary" id="nf-ok">创建</button></div>`);
+  $("#nf-cancel").onclick = closeDrawer;
+  $("#nf-ok").onclick = async () => {
+    const v = $("#nf-name").value.trim();
+    if (!v) { toast("请输入名称", "warn"); return; }
+    try {
+      await api("/api/files/create", {
+        method: "POST",
+        body: JSON.stringify({ path: v, kind: isDir ? "dir" : "file" }),
+      });
+      closeDrawer();
+      await loadTree();
+      toast("已创建 " + v, "ok");
+      if (!isDir) openFile(v);
+    } catch (e) {
+      toast("创建失败：" + e.message, "err");
+    }
+  };
+  setTimeout(() => $("#nf-name")?.focus(), 30);
+};
+
+// 原 fileMenu 是纯前端菜单；Live 下补上真实的重命名/删除。
+fileMenu = function (x, y, path) {
+  openMenu(x, y, [
+    { label: "Open", icon: "read", fn: () => openFile(path) },
+    { label: "Open to Side", icon: "split", fn: () => { openFile(path); S.split = true; renderActiveFile(); } },
+    { sep: true },
+    { label: "Copy Path", icon: "copy", fn: () => copyText(S.ws.path + "/" + path, "绝对路径已复制") },
+    { label: "Copy Relative Path", icon: "copy", fn: () => copyText(path, "相对路径已复制") },
+    { sep: true },
+    { label: "Add to AI Context", icon: "layers", fn: () => { addContext({ src: "ref", icon: "at", path, sum: "用户引用 · " + FILE_LANG(path), tokens: Math.ceil((FILE_CONTENT[path] || "").length / 4), on: true, upd: clock() }); setAiTab("context"); toast("已加入 AI 上下文：" + path, "ok"); } },
+    { label: "Ask AI About This File", icon: "spark", fn: () => { gotoView("assistant"); setAiTab("chat"); const inp = $("#input"); inp.value = "解释 @" + path + " 的职责与潜在风险"; inp.focus(); autoGrow(); } },
+    { sep: true },
+    { label: "重命名 / 移动…", icon: "edit", fn: () => liveRenameFile(path) },
+    { label: "删除", icon: "trash", danger: true, fn: () => liveDeleteFile(path) },
+  ]);
+};
+
+// 侧栏「全局搜索内容」在原型里只扫已打开的 FILE_CONTENT 缓存；Live 换成后端磁盘搜索。
+let explorerSearchTimer = null;
+let explorerSearchSeq = 0;
+
+async function runExplorerSearch(input) {
+  const box = input.nextElementSibling;
+  if (!box || !box.classList) return;
+  const q = input.value.trim();
+  const seq = ++explorerSearchSeq;
+  if (!q) { box.innerHTML = ""; return; }
+  try {
+    const r = await api("/api/files/search?q=" + encodeURIComponent(q));
+    if (seq !== explorerSearchSeq || !box.isConnected) return;
+    box.innerHTML = "";
+    for (const m of r.matches) {
+      const row = document.createElement("div");
+      row.className = "sb-row";
+      row.innerHTML = `<span style="color:var(--accent);display:flex">${ic("search", 12)}</span><span class="grow mono" style="font-size:10.5px">${esc(m.path)}${m.line ? ":" + m.line : ""}</span>`;
+      row.title = m.text || m.path;
+      row.onclick = () => { if (m.line) openFileAt(m.path, m.line); else openFile(m.path); };
+      box.appendChild(row);
+    }
+    if (!r.matches.length) box.innerHTML = `<div class="sb-empty">无匹配</div>`;
+  } catch (e) {
+    if (seq === explorerSearchSeq && box.isConnected) {
+      box.innerHTML = `<div class="sb-empty">搜索失败：${esc(e.message)}</div>`;
+    }
+  }
+}
+
+$("#sb-body").addEventListener("input", e => {
+  if (S.view !== "explorer" || !e.target.classList?.contains("sb-input")) return;
+  const input = e.target;
+  const box = input.nextElementSibling;
+  // 原型的 oninput 扫 FILE_CONTENT（Live 下已清空）会写一行假提示，这里立刻盖掉。
+  if (box) box.innerHTML = input.value.trim() ? `<div class="sb-empty">搜索中…</div>` : "";
+  clearTimeout(explorerSearchTimer);
+  explorerSearchTimer = setTimeout(() => runExplorerSearch(input), 250);
+});
 
 /* ---- Markdown / HTML 可视化预览 ---- */
 const PREVIEW_RE = /\.(md|markdown|html?)$/i;
@@ -770,9 +959,24 @@ async function liveDelete(id) {
   }
 }
 
+async function liveFork(id) {
+  if (S.running) { toast("运行中 · 请先停止或等待完成", "warn"); return; }
+  try {
+    const r = await api(`/api/sessions/${encodeURIComponent(id)}/fork`, {
+      method: "POST", body: JSON.stringify({}),
+    });
+    await openLoadedSession(r.id);
+    await loadSessionList();
+    toast("已创建分支会话", "ok");
+  } catch (e) {
+    toast("分支失败：" + e.message, "err");
+  }
+}
+
 function liveSessionMenu(x, y, id) {
   openMenu(x, y, [
     { label: "重命名", icon: "edit", fn: () => liveRename(id) },
+    { label: "分支会话", icon: "fork", fn: () => liveFork(id) },
     { label: "导出 Markdown", icon: "download", fn: () => liveExport(id) },
     { sep: true },
     { label: "删除", icon: "trash", danger: true, fn: () => liveDelete(id) },
@@ -791,6 +995,199 @@ exportSession = function () {
   if (liveSessions.currentId) return liveExport(liveSessions.currentId);
   return _exportSession();
 };
+
+/* ---- Runtime：后台任务 / Worker / 定时任务 / Team 接真实状态 ---- */
+const TASK_STATE_LABEL = { running: "运行中", completed: "完成", failed: "失败", stopped: "已停止" };
+
+function taskStateShort(status) {
+  return { running: "running", completed: "done", failed: "failed", stopped: "cancelled" }[status] || status;
+}
+
+function fmtClock(ts) {
+  if (!ts) return "-";
+  const d = new Date(ts * 1000);
+  const pad = n => String(n).padStart(2, "0");
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function fmtInterval(sec) {
+  sec = Math.round(sec || 0);
+  if (sec >= 3600 && sec % 3600 === 0) return sec / 3600 + "h";
+  if (sec >= 60 && sec % 60 === 0) return sec / 60 + "m";
+  return sec + "s";
+}
+
+let runtimeSeq = 0;
+
+async function loadRuntime() {
+  const seq = ++runtimeSeq;
+  const r = await api("/api/runtime");
+  if (seq !== runtimeSeq) return;
+  S.runtime = r;
+  S.tasks = (r.tasks || []).map(t => ({
+    id: t.id,
+    cmd: t.command,
+    state: taskStateShort(t.status),
+    since: fmtClock(t.started_at),
+    worker: t.team_id || "-",
+    out: t.output || "",
+    reason: t.status === "failed" ? "exit " + (t.exit_code ?? "?") : "",
+  }));
+  if (S.view === "runtime") renderSidebar();
+  if (S.panel && S.panelTab === "tasks") renderTasksPanel();
+  renderPanelTabs();
+}
+
+function openWorkerDrawer(w) {
+  openDrawer(`<div class="ov-title">${ic("worker", 15)} Worker ${esc(w.worker_id)}</div>
+   <div class="ov-sub">cwd ${esc(w.cwd)} · 状态 ${esc(w.state)}${w.trusted ? "" : " · 未建立信任"} · 尝试 ${w.attempts} 次 · 输出 tokens ${w.tokens_output}</div>
+   <div class="fr-field"><label>最近输出</label><pre class="mono" style="max-height:180px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-ctl);padding:8px;font-size:11px;white-space:pre-wrap">${esc(w.last_output || "（暂无输出）")}</pre></div>
+   ${w.last_error ? `<div class="fr-field"><label>最近错误</label><div style="color:var(--err);font-size:12px">${esc(w.last_error)}</div></div>` : ""}
+   <div style="display:flex;gap:8px;justify-content:flex-end">
+     <button class="mini-btn" id="wk-restart">重启</button>
+     <button class="mini-btn danger" id="wk-terminate">终止</button>
+     <button class="mini-btn primary" id="wk-close">关闭</button>
+   </div>`);
+  $("#wk-close").onclick = closeDrawer;
+  $("#wk-restart").onclick = async () => {
+    try {
+      await api(`/api/workers/${encodeURIComponent(w.worker_id)}/restart`, { method: "POST" });
+      closeDrawer();
+      await loadRuntime();
+      toast("Worker 已重启", "ok");
+    } catch (e) {
+      toast("重启失败：" + e.message, "err");
+    }
+  };
+  $("#wk-terminate").onclick = async () => {
+    try {
+      await api(`/api/workers/${encodeURIComponent(w.worker_id)}/terminate`, { method: "POST" });
+      closeDrawer();
+      await loadRuntime();
+      toast("Worker 已终止", "ok");
+    } catch (e) {
+      toast("终止失败：" + e.message, "err");
+    }
+  };
+}
+
+SB_RENDER.runtime = function (body, addAct) {
+  addAct("refresh", "刷新运行状态", () => {
+    loadRuntime().then(() => toast("运行状态已刷新", "ok")).catch(e => toast("刷新失败：" + e.message, "err"));
+  });
+  const rt = S.runtime || { workers: [], cron: [], teams: [] };
+  body.appendChild(collapsible("终端会话", S.terminals.length, c => {
+    for (const t of S.terminals) {
+      const r = document.createElement("div"); r.className = "sb-row";
+      r.innerHTML = `<span class="dot ${t.agent ? "agent" : "run"}"></span><span class="grow mono" style="font-size:11px">${esc(t.label)}</span>` + (t.agent ? `<span class="sub">Agent</span>` : "");
+      const x = document.createElement("button"); x.className = "icon-btn"; x.style.width = "20px"; x.style.height = "20px"; x.title = "关闭终端"; x.innerHTML = ic("x", 10);
+      x.onclick = e => { e.stopPropagation(); closeTerminal(t.id); };
+      r.appendChild(x);
+      r.onclick = () => { setPanel(true); setPanelTab("terminal"); S.activeTerm = t.id; renderTerminalPanel(); };
+      c.appendChild(r);
+    }
+  }));
+  body.appendChild(collapsible("后台任务", S.tasks.length, c => {
+    if (!S.tasks.length) { c.innerHTML = `<div class="sb-empty">暂无后台任务</div>`; return; }
+    for (const t of S.tasks) {
+      const r = document.createElement("div"); r.className = "sb-row";
+      r.innerHTML = `<span class="dot ${t.state === "running" ? "run" : t.state === "failed" ? "err" : "ok"}"></span><span class="grow mono" style="font-size:10.5px">${esc(t.cmd)}</span><span class="sub">${TASK_STATE_LABEL[t.state] || t.state}</span>`;
+      r.onclick = () => { setPanel(true); setPanelTab("tasks"); };
+      c.appendChild(r);
+    }
+  }));
+  body.appendChild(collapsible("Worker", rt.workers.length, c => {
+    if (!rt.workers.length) { c.innerHTML = `<div class="sb-empty">暂无 Worker</div>`; return; }
+    for (const w of rt.workers) {
+      const r = document.createElement("div"); r.className = "sb-row";
+      const dot = w.state === "failed" ? "err" : w.state === "prompt_running" || w.state === "ready" ? "run" : "idle";
+      r.innerHTML = `<span class="dot ${dot}"></span><span class="grow mono" style="font-size:10.5px">${esc(w.worker_id)}</span><span class="sub">${esc(w.state)}</span>`;
+      r.onclick = () => openWorkerDrawer(w);
+      c.appendChild(r);
+    }
+  }));
+  body.appendChild(collapsible("定时任务", rt.cron.length, c => {
+    if (!rt.cron.length) { c.innerHTML = `<div class="sb-empty">暂无定时任务</div>`; return; }
+    for (const job of rt.cron) {
+      const r = document.createElement("div"); r.className = "sb-row";
+      r.innerHTML = `<span class="dot ${job.running ? "run" : "idle"}"></span><span class="grow" style="font-size:11px">${esc(job.name)}</span><span class="sub">${fmtInterval(job.interval)}</span>`;
+      r.title = (job.prompt || "").slice(0, 200) + (job.last_status ? "\n最近：" + job.last_status : "");
+      const x = document.createElement("button"); x.className = "icon-btn"; x.style.width = "20px"; x.style.height = "20px"; x.title = "删除定时任务"; x.innerHTML = ic("x", 10);
+      x.onclick = async e => {
+        e.stopPropagation();
+        if (!confirm(`删除定时任务「${job.name}」？`)) return;
+        try {
+          await api(`/api/cron/${encodeURIComponent(job.id)}/delete`, { method: "POST" });
+          await loadRuntime();
+          toast("已删除定时任务", "ok");
+        } catch (err) {
+          toast("删除失败：" + err.message, "err");
+        }
+      };
+      r.appendChild(x);
+      c.appendChild(r);
+    }
+  }));
+  body.appendChild(collapsible("Team", rt.teams.length, c => {
+    if (!rt.teams.length) { c.innerHTML = `<div class="sb-empty">暂无 Team</div>`; return; }
+    for (const team of rt.teams) {
+      const r = document.createElement("div"); r.className = "sb-row";
+      r.innerHTML = `<span class="dot idle"></span><span class="grow" style="font-size:11px">${esc(team.name)}</span><span class="sub">${team.task_count} 任务</span>`;
+      r.title = team.task_ids.join(" · ");
+      c.appendChild(r);
+    }
+  }));
+  body.appendChild(collapsible("Docker 容器", S.docker.containers.length, c => {
+    for (const d of S.docker.containers) {
+      const r = document.createElement("div"); r.className = "sb-row";
+      r.innerHTML = `<span class="dot ${d.state === "running" ? "ok" : "idle"}"></span><span class="grow mono" style="font-size:11px">${esc(d.name)}</span><span class="sub">${d.state}</span>`;
+      r.onclick = () => openDockerTab();
+      c.appendChild(r);
+    }
+  }));
+};
+
+renderTasksPanel = function () {
+  const host = $('.pbody[data-p="tasks"]'); host.innerHTML = "";
+  const sc = document.createElement("div"); sc.style.cssText = "flex:1;overflow:auto";
+  const tasks = (S.runtime && S.runtime.tasks) || [];
+  if (!tasks.length) {
+    sc.innerHTML = `<div class="empty">暂无后台任务<br><span style="font-size:10.5px">Agent 用 Bash 后台运行或 Task 工具创建后会出现在这里</span></div>`;
+  }
+  for (const t of tasks) {
+    const r = document.createElement("div"); r.className = "task-row"; r.style.cursor = "pointer";
+    const reason = t.status === "failed" ? "exit " + (t.exit_code ?? "?") : "";
+    r.innerHTML = `<span class="dot ${t.status === "running" ? "run" : t.status === "failed" ? "err" : "ok"}" style="margin-top:5px"></span><span class="t-main"><span class="t-cmd">${esc(t.command)}</span><div class="t-meta"><span>${TASK_STATE_LABEL[t.status] || t.status}</span><span>${fmtClock(t.started_at)}</span>${t.team_id ? `<span>team: ${esc(t.team_id)}</span>` : ""}${reason ? `<span style="color:var(--err)">${esc(reason)}</span>` : ""}</div></span><span class="acts"></span>`;
+    const acts = r.querySelector(".acts");
+    const ob = document.createElement("button"); ob.className = "mini-btn"; ob.textContent = "输出";
+    ob.onclick = e => { e.stopPropagation(); r.classList.toggle("open"); };
+    acts.appendChild(ob);
+    if (t.status === "running") {
+      const kb2 = document.createElement("button"); kb2.className = "mini-btn danger"; kb2.textContent = "终止";
+      kb2.onclick = async e => {
+        e.stopPropagation();
+        try {
+          await api(`/api/tasks/${encodeURIComponent(t.id)}/stop`, { method: "POST" });
+          await loadRuntime();
+          toast("任务已终止", "ok");
+        } catch (err) {
+          toast("终止失败：" + err.message, "err");
+        }
+      };
+      acts.appendChild(kb2);
+    }
+    r.onclick = () => r.classList.toggle("open");
+    sc.appendChild(r);
+    const o = document.createElement("div"); o.className = "task-out"; o.textContent = t.output || "（暂无输出）"; sc.appendChild(o);
+  }
+  host.appendChild(sc);
+};
+
+loadRuntime().catch(() => {});
+setInterval(() => {
+  if (!document.hidden) loadRuntime().catch(() => {});
+}, 4000);
 
 /* ---- 模型配置真实接通 ---- */
 // 原型内置 MODELS 列表会过时；把后端真实模型注入，所有下拉渲染自然带上。
@@ -993,6 +1390,85 @@ renderSettingsTab = function (t) {
       sw.click();
     }
   };
+};
+
+/* ---- 设置页：审批令牌列表 / 撤销 / 新建接真实令牌库 ---- */
+const _renderSettingsTabTokens = renderSettingsTab;
+renderSettingsTab = function (t) {
+  _renderSettingsTabTokens(t);
+  const host = t.el.querySelector("#set-tokens");
+  if (!host) return;
+  host.innerHTML = `<div id="tok-list"><div class="fr-help">加载中…</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+      <input id="tok-tool" class="sb-input" style="flex:1;min-width:120px;margin:0" placeholder="工具名，如 Bash / Write" autocomplete="off">
+      <select id="tok-ttl" class="mini-btn" aria-label="有效期"><option value="168">7 天</option><option value="24">24 小时</option><option value="1">1 小时</option><option value="0">永久</option></select>
+      <select id="tok-uses" class="mini-btn" aria-label="次数限制"><option value="">不限次数</option><option value="10">10 次</option><option value="1">1 次</option></select>
+      <button class="mini-btn primary" id="tok-add">创建令牌</button>
+    </div>`;
+  const list = host.querySelector("#tok-list");
+  const heading = host.previousElementSibling?.tagName === "H3" ? host.previousElementSibling : null;
+  const draw = tokens => {
+    S.tokens = tokens;
+    list.innerHTML = "";
+    if (heading) heading.innerHTML = `${ic("key", 14)} 审批令牌 · ${tokens.length}`;
+    if (!tokens.length) {
+      list.innerHTML = `<div class="fr-help">暂无令牌 · 审批时选「永久」自动创建，或在下方手动创建</div>`;
+      return;
+    }
+    for (const g of tokens) {
+      const row = document.createElement("div"); row.className = "token-row";
+      const exp = g.expires_at ? new Date(g.expires_at * 1000).toLocaleString() + " 过期" : "永久有效";
+      const uses = g.max_uses != null ? `${g.uses}/${g.max_uses} 次` : `${g.uses} 次`;
+      row.innerHTML = `${ic("key", 12)}<span class="mono">${esc(g.token.slice(0, 8))}</span><span class="t-scope" title="${esc(g.reason || "")}">${esc(g.policy)} · ${esc(g.action)}</span><span class="t-exp">${esc(exp)} · ${esc(uses)}</span>`;
+      const rv = document.createElement("button"); rv.className = "mini-btn danger"; rv.textContent = "撤销";
+      rv.onclick = async () => {
+        rv.disabled = true;
+        try {
+          await api("/api/approvals/tokens/revoke", {
+            method: "POST", body: JSON.stringify({ token: g.token }),
+          });
+          row.remove();
+          toast("令牌已撤销", "ok");
+          refresh();
+        } catch (e) {
+          toast("撤销失败：" + e.message, "err");
+          rv.disabled = false;
+        }
+      };
+      row.appendChild(rv);
+      list.appendChild(row);
+    }
+  };
+  const refresh = async () => {
+    try {
+      const r = await api("/api/approvals/tokens");
+      draw(r.tokens || []);
+    } catch (e) {
+      list.innerHTML = `<div class="fr-help">令牌加载失败：${esc(e.message)}</div>`;
+    }
+  };
+  host.querySelector("#tok-add").onclick = async () => {
+    const tool = host.querySelector("#tok-tool").value.trim();
+    if (!tool) { toast("请输入工具名", "warn"); return; }
+    const ttlH = Number(host.querySelector("#tok-ttl").value);
+    const usesRaw = host.querySelector("#tok-uses").value;
+    try {
+      await api("/api/approvals/tokens", {
+        method: "POST",
+        body: JSON.stringify({
+          tool,
+          ttl_hours: ttlH > 0 ? ttlH : null,
+          max_uses: usesRaw ? Number(usesRaw) : null,
+        }),
+      });
+      host.querySelector("#tok-tool").value = "";
+      toast("已创建审批令牌 · " + tool, "ok");
+      refresh();
+    } catch (e) {
+      toast("创建失败：" + e.message, "err");
+    }
+  };
+  refresh();
 };
 
 /* ---- 集成页：模型分类只展示唯一的 OpenAI 兼容连接 ---- */
@@ -1494,6 +1970,11 @@ renderOutputPanel = function () {
 // 原型给 FILE_CONTENT 灌了 fastapi-shop 种子；不清掉的话，同名真实文件
 // （README.md、app/main.py…）会永远命中种子，/api/files/content 拉不到。
 for (const k of Object.keys(FILE_CONTENT)) delete FILE_CONTENT[k];
+// 上下文与用量同理：种子是 fastapi-shop 演示数据，Live 从零开始计。
+S.context.length = 0;
+S.tokensUsed = { up: 0, down: 0 };
+S.tokens = [];
+syncStatus();
 loadTree().catch(e => toast("文件树加载失败：" + e.message, "err"));
 loadGitStatus().catch(e => toast("Git 状态加载失败：" + e.message, "err"));
 api("/api/state")

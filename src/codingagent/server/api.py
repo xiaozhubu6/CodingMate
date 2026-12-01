@@ -7,9 +7,14 @@ either via the X-API-Token header or a ?token= query (needed for EventSource).
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
+import os
 import queue
+import shutil
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -20,6 +25,7 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
 from codingagent.app import git_ops
+from codingagent.app.settings import CONFIG_DIR
 from codingagent.security import sandbox
 from codingagent.security.path_scope import PathEscape, resolve_in_workspace
 from codingagent.server.bridge import ServerBridge
@@ -31,6 +37,7 @@ _WEB_DIR = _APP_DIR / "web"
 
 class SendBody(BaseModel):
     text: str
+    attachments: list[str] = []
 
 
 class DecideBody(BaseModel):
@@ -87,7 +94,102 @@ class GitBranchBody(BaseModel):
     checkout: bool = True
 
 
+class FileCreateBody(BaseModel):
+    path: str
+    kind: str = "file"  # "file" | "dir"
+
+
+class FileRenameBody(BaseModel):
+    path: str
+    new_path: str
+
+
+class FileDeleteBody(BaseModel):
+    path: str
+
+
+class AttachBody(BaseModel):
+    name: str
+    kind: str  # "media" | "text"
+    data: str  # dataURL/base64 for media, raw text for text
+
+
+class ForkBody(BaseModel):
+    name: str | None = None
+    at: int | None = None
+
+
+class TokenGrantBody(BaseModel):
+    tool: str
+    ttl_hours: float | None = None
+    max_uses: int | None = None
+    reason: str = "用户创建审批令牌"
+
+
+class TokenRevokeBody(BaseModel):
+    token: str
+
+
 EFFORTS = ("low", "medium", "high")
+
+# Search stays shallow on purpose: the UI shows the first handful of hits,
+# and a bounded walk keeps a huge workspace from stalling the request.
+_SEARCH_SKIP_DIRS = {
+    ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env",
+    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    "dist", "build", ".idea", ".vscode", "target", ".next", "coverage",
+}
+_SEARCH_MAX_FILE_BYTES = 1_000_000
+_SEARCH_MAX_MATCHES = 40
+_SEARCH_LINE_CLIP = 200
+_SEARCH_DEADLINE = 5.0
+
+# Uploaded media is copied into the config dir and referenced by path:
+# session JSONL stores the path, and the provider encodes bytes only when a
+# request is built, so the file must outlive the turn (old sessions replay it).
+_ATTACH_DIR = CONFIG_DIR / "attachments"
+_ATTACH_TEXT_MAX = 512 * 1024
+_ATTACH_KEEP = 200
+
+
+def _search_workspace(root: Path, query: str) -> list[dict[str, Any]]:
+    needle = query.lower()
+    matches: list[dict[str, Any]] = []
+    deadline = time.monotonic() + _SEARCH_DEADLINE
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SEARCH_SKIP_DIRS)
+        if time.monotonic() > deadline:
+            break
+        for filename in sorted(filenames):
+            if len(matches) >= _SEARCH_MAX_MATCHES or time.monotonic() > deadline:
+                return matches
+            path = Path(dirpath) / filename
+            try:
+                if path.stat().st_size > _SEARCH_MAX_FILE_BYTES:
+                    continue
+                data = path.read_bytes()
+            except OSError:
+                continue
+            if b"\x00" in data[:4096]:  # binary
+                continue
+            rel = path.relative_to(root).as_posix()
+            file_matches: list[dict[str, Any]] = []
+            for lineno, line in enumerate(data.decode("utf-8", "ignore").splitlines(), 1):
+                if needle in line.lower():
+                    file_matches.append(
+                        {"path": rel, "line": lineno, "text": line.strip()[:_SEARCH_LINE_CLIP]}
+                    )
+                    if len(matches) + len(file_matches) >= _SEARCH_MAX_MATCHES:
+                        break
+            if not file_matches and needle in filename.lower():
+                file_matches.append({"path": rel, "line": 0, "text": filename})
+            matches.extend(file_matches)
+    return matches
+
+
+def _refuse_git_dir(rel: str) -> None:
+    if ".git" in Path(rel).parts:
+        raise HTTPException(status_code=400, detail="不允许通过接口操作 .git 目录")
 
 
 def _drain_provider(provider: Any, request: Any) -> str:
@@ -192,6 +294,133 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(body.content, encoding="utf-8")
         return {"ok": True, "path": rel}
+
+    @app.post("/api/files/create", dependencies=[auth])
+    async def files_create(body: FileCreateBody) -> dict[str, Any]:
+        rel = body.path.strip().strip("/")
+        if not rel or body.kind not in ("file", "dir"):
+            raise HTTPException(status_code=400, detail="名称或类型无效")
+        _refuse_git_dir(rel)
+        try:
+            target = resolve_in_workspace(ws(), rel)
+        except PathEscape as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if target.exists():
+            raise HTTPException(status_code=409, detail="已存在同名文件或文件夹")
+        try:
+            if body.kind == "dir":
+                target.mkdir(parents=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.touch(exist_ok=False)
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail="已存在同名文件或文件夹") from exc
+        except OSError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "path": rel, "kind": body.kind}
+
+    @app.post("/api/files/rename", dependencies=[auth])
+    async def files_rename(body: FileRenameBody) -> dict[str, Any]:
+        rel = body.path.strip().strip("/")
+        new_rel = body.new_path.strip().strip("/")
+        if not rel or not new_rel:
+            raise HTTPException(status_code=400, detail="路径不能为空")
+        _refuse_git_dir(rel)
+        _refuse_git_dir(new_rel)
+        try:
+            source = resolve_in_workspace(ws(), rel)
+            target = resolve_in_workspace(ws(), new_rel)
+        except PathEscape as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if not source.exists():
+            raise HTTPException(status_code=404, detail="源文件不存在")
+        if target.exists():
+            raise HTTPException(status_code=409, detail="目标已存在")
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(target)
+        except OSError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "path": new_rel}
+
+    @app.post("/api/files/delete", dependencies=[auth])
+    async def files_delete(body: FileDeleteBody) -> dict[str, Any]:
+        rel = body.path.strip().strip("/")
+        if not rel:
+            raise HTTPException(status_code=400, detail="不能删除工作区根目录")
+        _refuse_git_dir(rel)
+        try:
+            target = resolve_in_workspace(ws(), rel)
+        except PathEscape as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="文件不存在")
+        try:
+            if target.is_dir():
+                await asyncio.to_thread(shutil.rmtree, target)
+            else:
+                target.unlink()
+        except OSError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True}
+
+    @app.get("/api/files/search", dependencies=[auth])
+    async def files_search(q: str = "") -> dict[str, Any]:
+        query = q.strip()
+        if not query:
+            return {"matches": []}
+        matches = await asyncio.to_thread(_search_workspace, ws(), query)
+        return {"matches": matches}
+
+    # -- chat attachments --------------------------------------------------
+    # The browser posts file bytes (base64) or text; the media copy lives in
+    # the config dir and /api/send turns the returned ids into model blocks.
+
+    attachments: dict[str, dict[str, Any]] = {}
+
+    @app.post("/api/attach", dependencies=[auth])
+    async def attach_upload(body: AttachBody) -> dict[str, Any]:
+        from codingagent.app import attachments as attachment_utils
+
+        name = Path(body.name).name or "attachment"
+        if body.kind == "text":
+            if len(body.data) > _ATTACH_TEXT_MAX:
+                raise HTTPException(status_code=400, detail="文本附件超过 512KB")
+            entry: dict[str, Any] = {"kind": "text", "name": name, "text": body.data}
+        elif body.kind == "media":
+            suffix = Path(name).suffix.lower()
+            if suffix not in attachment_utils.MEDIA_TYPES:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"不支持的附件类型 {suffix or '(无扩展名)'}",
+                )
+            encoded = body.data
+            if encoded.startswith("data:"):
+                _, _, encoded = encoded.partition(",")
+            try:
+                blob = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error) as exc:
+                raise HTTPException(status_code=400, detail="附件编码无效") from exc
+            if len(blob) > attachment_utils.MAX_BYTES:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"附件超过 {attachment_utils.MAX_BYTES // (1024 * 1024)}MB",
+                )
+            _ATTACH_DIR.mkdir(parents=True, exist_ok=True)
+            dest = _ATTACH_DIR / f"{uuid.uuid4().hex}{suffix}"
+            try:
+                dest.write_bytes(blob)
+            except OSError as exc:
+                raise HTTPException(status_code=500, detail=str(exc)) from exc
+            entry = {"kind": "media", "name": name, "path": str(dest)}
+        else:
+            raise HTTPException(status_code=400, detail="未知附件类型")
+        attachment_id = uuid.uuid4().hex
+        attachments[attachment_id] = entry
+        # Disk files stay (sessions replay them); only the id table is capped.
+        while len(attachments) > _ATTACH_KEEP:
+            attachments.pop(next(iter(attachments)))
+        return {"id": attachment_id, "name": name}
 
     # -- git ----------------------------------------------------------------
 
@@ -359,13 +588,39 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
             },
         )
 
+    @app.post("/api/sessions/{session_id}/fork", dependencies=[auth])
+    async def sessions_fork(session_id: str, body: ForkBody | None = None) -> dict[str, Any]:
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法分支会话")
+        c = bridge.controller
+        if session_id != c.session.id and not c.load_session(session_id):
+            raise HTTPException(status_code=404, detail="会话不存在")
+        name = (body.name or "").strip() if body else ""
+        forked = c.fork_session(name or None, body.at if body else None)
+        return {"id": forked.id, "title": forked.title}
+
     @app.post("/api/send", dependencies=[auth])
     async def send(body: SendBody) -> dict[str, Any]:
         text = body.text.strip()
         if not text:
             raise HTTPException(status_code=400, detail="空消息")
+        blocks: list[Any] = []
+        prompt = text
+        for attachment_id in body.attachments:
+            entry = attachments.pop(attachment_id, None)
+            if entry is None:
+                raise HTTPException(status_code=400, detail="附件已过期，请重新附加")
+            if entry["kind"] == "text":
+                prompt += (
+                    f"\n\n<attachment name=\"{entry['name']}\">\n{entry['text']}\n</attachment>"
+                )
+            else:
+                try:
+                    blocks.append(bridge.controller.attach(entry["path"]))
+                except Exception as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
         try:
-            bridge.start_turn(text)
+            bridge.start_turn(prompt, attachments=blocks)
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"ok": True}
@@ -381,6 +636,118 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
             raise HTTPException(status_code=400, detail="未知决定")
         if not bridge.decide(approval_id, body.decision):
             raise HTTPException(status_code=404, detail="审批已过期")
+        return {"ok": True}
+
+    # -- approval tokens ---------------------------------------------------
+
+    @app.get("/api/approvals/tokens", dependencies=[auth])
+    async def tokens_list() -> dict[str, Any]:
+        store = bridge.controller.policy.tokens
+        if store is None:
+            return {"tokens": []}
+        return {
+            "tokens": [
+                {
+                    "token": grant.token,
+                    "policy": grant.scope.policy,
+                    "action": grant.scope.action,
+                    "repository": grant.scope.repository,
+                    "branch": grant.scope.branch,
+                    "reason": grant.reason,
+                    "actor": grant.actor,
+                    "created_at": grant.created_at,
+                    "expires_at": grant.expires_at,
+                    "max_uses": grant.max_uses,
+                    "uses": grant.uses,
+                }
+                for grant in store.list_active()
+            ]
+        }
+
+    @app.post("/api/approvals/tokens", dependencies=[auth])
+    async def tokens_grant(body: TokenGrantBody) -> dict[str, Any]:
+        tool = body.tool.strip()
+        if not tool:
+            raise HTTPException(status_code=400, detail="工具名不能为空")
+        if body.max_uses is not None and body.max_uses <= 0:
+            raise HTTPException(status_code=400, detail="可用次数必须为正数")
+        ttl = None
+        if body.ttl_hours is not None:
+            if body.ttl_hours <= 0:
+                raise HTTPException(status_code=400, detail="有效期必须为正数")
+            ttl = int(body.ttl_hours * 3600)
+        grant = bridge.controller.grant_tool(
+            tool,
+            ttl=ttl,
+            max_uses=body.max_uses,
+            reason=body.reason.strip() or "用户创建审批令牌",
+        )
+        return {"token": grant.token}
+
+    @app.post("/api/approvals/tokens/revoke", dependencies=[auth])
+    async def tokens_revoke(body: TokenRevokeBody) -> dict[str, Any]:
+        store = bridge.controller.policy.tokens
+        if store is None or not store.revoke(body.token):
+            raise HTTPException(status_code=404, detail="令牌不存在或已撤销")
+        return {"ok": True}
+
+    # -- runtime: tasks / workers / cron / teams ---------------------------
+
+    @app.get("/api/runtime", dependencies=[auth])
+    async def runtime_state() -> dict[str, Any]:
+        c = bridge.controller
+        tasks: list[dict[str, Any]] = []
+        registry = c.state.get("tasks")
+        if registry is not None:
+            for task in registry.list():
+                item = task.summary()
+                item["output"] = task.snapshot()
+                tasks.append(item)
+        cron: list[dict[str, Any]] = []
+        cron_registry = c.state.get("cron")
+        if cron_registry is not None:
+            for job in cron_registry.list():
+                cron.append(
+                    {
+                        "id": job.id,
+                        "name": job.name,
+                        "prompt": job.prompt,
+                        "interval": job.interval,
+                        "next_run": job.next_run,
+                        "last_run": job.last_run,
+                        "last_status": job.last_status,
+                        "running": job.running,
+                    }
+                )
+        return {
+            "tasks": tasks,
+            "workers": c.workers(),
+            "cron": cron,
+            "teams": c.teams(),
+        }
+
+    @app.post("/api/tasks/{task_id}/stop", dependencies=[auth])
+    async def task_stop(task_id: str) -> dict[str, Any]:
+        if not bridge.controller.stop_task(task_id):
+            raise HTTPException(status_code=404, detail="任务不存在或已结束")
+        return {"ok": True}
+
+    @app.post("/api/workers/{worker_id}/restart", dependencies=[auth])
+    async def worker_restart(worker_id: str) -> dict[str, Any]:
+        if not bridge.controller.restart_worker(worker_id):
+            raise HTTPException(status_code=404, detail="Worker 不存在")
+        return {"ok": True}
+
+    @app.post("/api/workers/{worker_id}/terminate", dependencies=[auth])
+    async def worker_terminate(worker_id: str) -> dict[str, Any]:
+        if not bridge.controller.terminate_worker(worker_id):
+            raise HTTPException(status_code=404, detail="Worker 不存在")
+        return {"ok": True}
+
+    @app.post("/api/cron/{job_id}/delete", dependencies=[auth])
+    async def cron_delete(job_id: str) -> dict[str, Any]:
+        if not bridge.controller.delete_cron(job_id):
+            raise HTTPException(status_code=404, detail="定时任务不存在")
         return {"ok": True}
 
     @app.get("/api/events", dependencies=[auth])

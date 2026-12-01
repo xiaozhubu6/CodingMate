@@ -120,22 +120,28 @@ class ServerBridge:
 
     # -- turns -------------------------------------------------------------
 
-    def start_turn(self, text: str) -> None:
+    def start_turn(self, text: str, attachments: list[Any] | None = None) -> None:
         with self._lock:
             if self.running:
                 raise RuntimeError("已有任务在运行")
             self.running = True
             self.cancel.clear()
-        threading.Thread(target=self._run_turn, args=(text,), daemon=True).start()
+        threading.Thread(
+            target=self._run_turn, args=(text, attachments or []), daemon=True
+        ).start()
 
-    def _run_turn(self, text: str) -> None:
+    def _run_turn(self, text: str, attachments: list[Any]) -> None:
         self.broadcast({"type": "turn_start"})
         try:
+            kwargs: dict[str, Any] = {}
+            if attachments:
+                kwargs["attachments"] = attachments
             self.controller.send(
                 text,
                 sink=HttpEventSink(self),
                 approvals=HttpApproval(self),
                 cancel=self.cancel,
+                **kwargs,
             )
         except Exception as exc:  # surfaced to the UI, never kills the server
             self.broadcast({"type": "error", "error": str(exc)})
