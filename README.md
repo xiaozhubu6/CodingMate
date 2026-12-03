@@ -15,3 +15,6 @@ pytest tests/ -q
 
 - /health 偶发 ConnectionError（排查中，见 issue #42）
 - Redis 连接池未设置超时与重试
+
+
+.venv/bin/python -m pytest tests/test_web_live_structure.py tests/test_server_bridge.py -q

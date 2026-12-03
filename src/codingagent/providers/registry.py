@@ -14,5 +14,13 @@ def build_provider(
     *,
     api_key: str | None = None,
     base_url: str | None = None,
+    timeout: float | None = None,
+    max_retries: int | None = None,
 ) -> Provider:
-    return OpenAiCompatProvider(api_key=api_key, base_url=base_url)
+    kwargs: dict[str, object] = {"api_key": api_key, "base_url": base_url}
+    # 仅在显式传入时覆盖默认值，保证正常长任务仍用 600s/3 次的宽松策略。
+    if timeout is not None:
+        kwargs["timeout"] = timeout
+    if max_retries is not None:
+        kwargs["max_retries"] = max_retries
+    return OpenAiCompatProvider(**kwargs)  # type: ignore[arg-type]

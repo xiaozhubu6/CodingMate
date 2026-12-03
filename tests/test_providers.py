@@ -125,3 +125,17 @@ def test_stream_context_manager_is_held_until_iteration_ends() -> None:
     assert any(isinstance(e, TextDelta) and e.text == "ok" for e in events)
     assert cm.exited is True  # context manager exited in finally
     assert provider._stream_cm is None
+
+
+def test_build_provider_passes_timeout_and_retries() -> None:
+    from codingagent.providers.registry import build_provider
+
+    # 默认长任务保持宽松策略。
+    default = build_provider(api_key="k", base_url="https://x")
+    assert default.max_retries == 3
+    assert default.client.timeout.connect == 600.0
+
+    # 连通性测试用短超时、零重试实现快速失败。
+    probe = build_provider(api_key="k", base_url="https://x", timeout=15.0, max_retries=0)
+    assert probe.max_retries == 0
+    assert probe.client.timeout.connect == 15.0

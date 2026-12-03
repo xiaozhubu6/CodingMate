@@ -9,12 +9,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 import os
 import queue
 import shutil
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -33,6 +35,10 @@ from codingagent.server.dialogs import pick_native_folder
 
 _APP_DIR = Path(__file__).resolve().parent
 _WEB_DIR = _APP_DIR / "web"
+
+# SSE 用专用 executor：阻塞的 queue.get 放这里，不占用事件循环默认 executor，
+# 也避免 uvloop 在解释器关闭时重建默认 executor 触发 RuntimeError。
+_SSE_EXECUTOR = ThreadPoolExecutor(max_workers=16, thread_name_prefix="sse")
 
 
 class SendBody(BaseModel):
@@ -72,6 +78,8 @@ class ModelBody(BaseModel):
 class KeyBody(BaseModel):
     api_key: str | None = None
     base_url: str | None = None
+    model: str | None = None
+    effort: str | None = None
 
 
 class TestModelBody(BaseModel):
@@ -142,6 +150,7 @@ _SEARCH_SKIP_DIRS = {
 _SEARCH_MAX_FILE_BYTES = 1_000_000
 _SEARCH_MAX_MATCHES = 40
 _SEARCH_LINE_CLIP = 200
+_SEARCH_MAX_FILES = 1000
 _SEARCH_DEADLINE = 5.0
 
 # Uploaded media is copied into the config dir and referenced by path:
@@ -185,6 +194,19 @@ def _search_workspace(root: Path, query: str) -> list[dict[str, Any]]:
                 file_matches.append({"path": rel, "line": 0, "text": filename})
             matches.extend(file_matches)
     return matches
+
+
+def _workspace_file_paths(root: Path) -> list[str]:
+    """Bounded file inventory for palette and @-completion; never reads contents."""
+    files: list[str] = []
+    deadline = time.monotonic() + _SEARCH_DEADLINE
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SEARCH_SKIP_DIRS)
+        for filename in sorted(filenames):
+            files.append(str((Path(dirpath) / filename).relative_to(root).as_posix()))
+            if len(files) >= _SEARCH_MAX_FILES or time.monotonic() > deadline:
+                return files
+    return files
 
 
 def _refuse_git_dir(rel: str) -> None:
@@ -269,6 +291,11 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
     @app.get("/api/files/tree", dependencies=[auth])
     async def files_tree() -> dict[str, Any]:
         return {"tree": _workspace_tree(ws())}
+
+    @app.get("/api/files/list", dependencies=[auth])
+    async def files_list() -> dict[str, Any]:
+        files = await asyncio.to_thread(_workspace_file_paths, ws())
+        return {"files": files}
 
     @app.get("/api/files/content", dependencies=[auth])
     async def files_content(path: str) -> dict[str, Any]:
@@ -752,13 +779,18 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
 
     @app.get("/api/events", dependencies=[auth])
     async def events() -> StreamingResponse:
-        def stream():
+        async def astream():
+            # 线程模型的 bridge 用阻塞 queue.Queue；用 executor 桥接到异步，
+            # 避免在事件循环里阻塞、把工作线程长期占满导致普通 API 被饿死。
+            loop = asyncio.get_running_loop()
             q = bridge.subscribe()
             try:
                 yield "retry: 3000\n\n"
                 while True:
                     try:
-                        event = q.get(timeout=15)
+                        event = await loop.run_in_executor(
+                            _SSE_EXECUTOR, q.get, True, 15
+                        )
                         yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
                     except queue.Empty:
                         yield ": ping\n\n"
@@ -766,7 +798,7 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
                 bridge.unsubscribe(q)
 
         return StreamingResponse(
-            stream(),
+            astream(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
@@ -937,13 +969,25 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
     @app.put("/api/model/key", dependencies=[auth])
     async def model_key(body: KeyBody) -> dict[str, Any]:
         c = bridge.controller
+        if bridge.running and (body.model or body.effort):
+            raise HTTPException(status_code=409, detail="任务运行中，无法切换模型")
         if body.api_key is not None and body.api_key.strip():
             c.settings.api_key = body.api_key.strip()
         if body.base_url is not None:
             c.settings.base_url = body.base_url.strip()
+        if body.model is not None and body.model.strip():
+            c.settings.model = body.model.strip()
+        if body.effort is not None:
+            if body.effort not in EFFORTS:
+                raise HTTPException(status_code=400, detail="未知推理强度")
+            c.settings.effort = body.effort
         c.settings.save()
         c.apply_settings(c.settings)
-        return {"ok": True, "key_configured": bool(c.settings.effective_api_key())}
+        return {
+            "ok": True,
+            "key_configured": bool(c.settings.effective_api_key()),
+            "resolved_model": c.settings.resolved_model,
+        }
 
     @app.post("/api/model/test", dependencies=[auth])
     async def model_test(body: TestModelBody) -> dict[str, Any]:
@@ -964,7 +1008,10 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
             else s.effective_base_url()
         )
         try:
-            provider = build_provider(api_key=key, base_url=base_url)
+            # 连通性测试要快速失败：短超时、不重试，避免网关不可达时长时间停在“测试中”。
+            provider = build_provider(
+                api_key=key, base_url=base_url, timeout=15.0, max_retries=0
+            )
             request = ModelRequest(
                 model=model,
                 system="",
@@ -989,9 +1036,32 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         page = web_root / "index.html"
         if not page.exists():
             raise HTTPException(status_code=404, detail="前端未安装")
+        html = page.read_bytes()
+        live_js = web_root / "app-live.js"
+        if live_js.is_file():
+            # 内容哈希指纹：前端 JS 改动后 URL 自动变化，客户端不会复用旧缓存。
+            version = hashlib.sha256(live_js.read_bytes()).hexdigest()[:12]
+            html = html.replace(
+                b'src="app-live.js"',
+                f'src="app-live.js?v={version}"'.encode(),
+            )
+            # 服务端把真实启动状态直接写进页面，前端在任何 fetch/SSE 之前同步可用，
+            # 即使后续网络请求被长连接阻塞，模型下拉也不会退回演示假数据。
+            c = bridge.controller
+            boot = {
+                "resolved_model": c.settings.resolved_model,
+                "key_configured": bool(c.settings.effective_api_key()),
+                "permission_mode": c.settings.permission_mode,
+                "workspace": str(c.workspace),
+            }
+            boot_json = json.dumps(boot, ensure_ascii=False).replace("<", "\\u003c")
+            boot_tag = f"<script>window.__LIVE_BOOT__={boot_json};</script>".encode()
+            html = html.replace(b"</head>", boot_tag + b"</head>", 1)
         return StreamingResponse(
-            iter([page.read_bytes()]),
+            iter([html]),
             media_type="text/html; charset=utf-8",
+            # 入口页不缓存，确保总能拿到最新前端。
+            headers={"Cache-Control": "no-store"},
         )
 
     @app.get("/{full_path:path}")
@@ -1008,6 +1078,10 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
             ".svg": "image/svg+xml",
             ".json": "application/json",
         }.get(suffix, "application/octet-stream")
-        return StreamingResponse(iter([target.read_bytes()]), media_type=media)
+        # 代码类资源改动后必须立即生效，避免 WebView 启发式缓存旧 JS/CSS；图片可缓存。
+        headers = {"Cache-Control": "no-store"} if suffix in {".html", ".js", ".css"} else {}
+        return StreamingResponse(
+            iter([target.read_bytes()]), media_type=media, headers=headers
+        )
 
     return app

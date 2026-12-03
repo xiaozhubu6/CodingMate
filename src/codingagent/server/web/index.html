@@ -13,7 +13,7 @@
   --bg:#14161b; --side:#191c22; --act:#121419; --title:#171a20;
   --surface:#1e222a; --overlay:#232833; --hover:#262c37; --sel:#2b3240;
   --border:#2a2f3a; --border-soft:#232833;
-  --text:#d5dae3; --muted:#8a91a0; --faint:#5c6472;
+  --text:#d5dae3; --muted:#8a91a0; --faint:#929baa;
   --accent:#4d9fff; --accent-deep:#2f81f7; --accent-soft:rgba(77,159,255,.13);
   --agent:#a78bfa; --agent-soft:rgba(167,139,250,.12);
   --brand:#F5B82E; --brand-soft:rgba(245,184,46,.14); --brand-ink:#17191F;
@@ -35,7 +35,7 @@
   --bg:#f5f6f8; --side:#eceef1; --act:#e4e7eb; --title:#eceef1;
   --surface:#ffffff; --overlay:#ffffff; --hover:#e8ebef; --sel:#dfe4ea;
   --border:#d4d9e0; --border-soft:#e3e7ec;
-  --text:#24292f; --muted:#57606a; --faint:#8c959f;
+  --text:#24292f; --muted:#57606a; --faint:#65707c;
   --accent:#0969da; --accent-deep:#0550ae; --accent-soft:rgba(9,105,218,.1);
   --agent:#8250df; --agent-soft:rgba(130,80,223,.1);
   --ok:#1a7f37; --ok-soft:rgba(26,127,55,.1);
@@ -2085,7 +2085,11 @@ function makeCodePane(t,rel,idx){
   });
   ta.addEventListener("keydown",e=>{
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="f"){e.preventDefault();openSearch()}
-    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="s"){e.preventDefault();if(window.saveFileLive){window.saveFileLive(rel,ta.value).then(()=>{t.dirty=false;syncTabs();toast("已保存 "+rel,"ok");addLog("info","app","save "+rel)}).catch(err=>toast("保存失败："+err.message,"err"))}else{t.dirty=false;syncTabs();toast("已保存 "+rel,"ok");addLog("info","app","save "+rel)}}
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="s"){
+      e.preventDefault();
+      if(window.saveFileLive){window.saveFileLive(rel,ta.value).then(()=>{t.dirty=false;syncTabs();toast("已保存 "+rel,"ok");addLog("info","app","save "+rel)}).catch(err=>toast("保存失败："+err.message,"err"))}
+      else{toast("Demo 模式不写入磁盘，改动仅保留在当前页面","info")}
+    }
     if(e.key==="Tab"){e.preventDefault();const s=ta.selectionStart;ta.setRangeText("    ",s,ta.selectionEnd,"end");ta.dispatchEvent(new Event("input"))}
   });
   gutter.addEventListener("click",e=>{const gl=e.target.closest(".gl");if(gl)gotoLine(+gl.dataset.l)});

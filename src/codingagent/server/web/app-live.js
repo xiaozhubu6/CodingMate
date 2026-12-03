@@ -1,12 +1,120 @@
-/* Live 模式：把原型的 Demo 数据流换成本地 Python 后端（SSE + REST）。
-   原型函数通过全局重写接管；后端未覆盖的功能仍走 Demo 并带提示。 */
+/* Live 模式：原型只复用组件，所有产品状态和操作由本地后端驱动。 */
 (() => {
 "use strict";
 
 const TOKEN = new URLSearchParams(location.search).get("token") || "";
 const LIVE = !!TOKEN;
-if (!LIVE) return;
+if (!LIVE) {
+  // 无令牌 = 纯演示原型。明确警示，避免把假数据/假模型当成真实产品。
+  const bar = document.createElement("div");
+  bar.textContent = "演示原型 · 未连接本地后端，页面内均为模拟数据。请通过 codingagent 应用启动（自动带 token）以使用真实功能。";
+  bar.style.cssText =
+    "position:fixed;top:0;left:0;right:0;z-index:9999;background:#b0342e;color:#fff;" +
+    "padding:6px 12px;font:12px -apple-system,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.3)";
+  document.body?.prepend(bar);
+  return;
+}
 window.LS_TOKEN = TOKEN;
+document.title = "CodeMate";
+
+// 在任何接管函数调用原型渲染器之前，先抹掉全部演示状态和入口。
+ACTIVITY.splice(0, ACTIVITY.length, { id: "explorer", icon: "files", label: "Explorer" },
+  { id: "assistant", icon: "spark", label: "AI Assistant", agent: true },
+  { id: "runtime", icon: "play", label: "Runtime" });
+PTABS.splice(0, PTABS.length, ["output", "输出", "logs"], ["tasks", "任务", "tasks"], ["logs", "日志", "logs"]);
+AI_TABS.splice(0, AI_TABS.length, ["chat", "对话", "spark"], ["activity", "活动", "clock"]);
+S.view = "explorer";
+S.panel = false;
+S.panelTab = "tasks";
+S.aiTab = "chat";
+S.tabs = [];
+S.active = null;
+// 原型 MODELS 是硬编码的演示模型（grok/kimi 等），Live 只保留后端真实模型。
+MODELS.splice(0, MODELS.length);
+// 服务端已把真实模型注入 window.__LIVE_BOOT__：在任何 fetch/SSE 之前同步生效，
+// 杜绝后续请求被长连接阻塞时下拉退回演示假模型。
+const LIVE_BOOT = window.__LIVE_BOOT__ || {};
+if (LIVE_BOOT.resolved_model) {
+  S.model = LIVE_BOOT.resolved_model;
+  MODELS.push(LIVE_BOOT.resolved_model);
+}
+if (LIVE_BOOT.permission_mode) S.perm = LIVE_BOOT.permission_mode;
+// 原型 init() 已渲染 README 标签和编辑器视图，只清状态会留下假内容 DOM，一并移除。
+$("#tabs").innerHTML = "";
+$("#editor-host").innerHTML = "";
+// 同步立即渲染模型下拉，确保首帧就是真实模型，不等待任何异步请求。
+for (const sel of [$("#tb-model"), $("#ai-model")]) {
+  if (sel && LIVE_BOOT.resolved_model) {
+    sel.innerHTML = `<option value="${esc(LIVE_BOOT.resolved_model)}">${esc(LIVE_BOOT.resolved_model)}</option>`;
+    sel.value = LIVE_BOOT.resolved_model;
+  }
+}
+const stModel = $("#st-model");
+if (stModel && LIVE_BOOT.resolved_model) stModel.textContent = LIVE_BOOT.resolved_model;
+S.sessions = {};
+S.problems = [];
+S.terminals = [];
+S.tasks = [];
+S.logs = [];
+S.context = [];
+S.activity = [];
+S.checkpoints = [];
+S.notifs = [];
+S.approvals = [];
+S.docker = { containers: [], images: [] };
+S.connections = [];
+S.mcp = [];
+S.providers = [];
+S.plugins = [];
+S.skills = [];
+S.hooks = [];
+S.tokens = [];
+S.outputLogs = {};
+S.outputChannel = "git";
+S.activeTerm = null;
+S.review = { round: 0, base: {}, full: {}, hunks: {}, files: {}, history: [], awaiting: null };
+
+const chromeStyle = document.createElement("style");
+chromeStyle.textContent = `
+#tb-proj{cursor:pointer;padding:3px 6px;border-radius:var(--r-ctl)}
+#tb-proj:hover{background:var(--hover)}
+#tb-proj-path{display:none}
+#tb-agent,#tb-branch,#st-agent,#st-sync,#st-problems,#st-perm{display:none}
+#st-lang:empty,#st-tokens:empty{display:none}
+#ai-head .row2{align-items:center}
+#ai-head #ai-agent{margin-left:auto}
+#cp-wrap,#plan-mode-wrap,#btn-ctx{display:none}
+#composer-hint{font-size:11px;color:var(--muted)}
+.live-status{color:var(--muted);font-size:10px;white-space:nowrap}
+.live-status.ok{color:var(--ok)}
+.live-status.err{color:var(--err)}
+.live-note{margin:0 0 12px;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r-card);color:var(--muted);font-size:12px;line-height:1.6}
+.live-note b{color:var(--text)}
+@media(max-width:1100px){#tb-model{max-width:120px}#tb-proj{max-width:160px}}
+`;
+document.head.appendChild(chromeStyle);
+$("#tb-demo").remove();
+// 标题栏显示当前 app-live.js 的版本指纹，便于一眼判断窗口是否加载了最新前端。
+const LIVE_VERSION = (document.querySelector('script[src*="app-live.js"]')?.getAttribute("src") || "").split("v=")[1] || "dev";
+const verChip = document.createElement("span");
+verChip.className = "demo-tag";
+verChip.textContent = "v" + LIVE_VERSION.slice(0, 7);
+verChip.title = "前端版本指纹 · 与窗口内其它实例不一致说明本窗口是旧缓存";
+$("#titlebar").prepend(verChip);
+$("#tb-proj").setAttribute("role", "button");
+$("#tb-proj").setAttribute("tabindex", "0");
+$("#tb-proj").title = "打开工作区";
+$("#composer-hint").innerHTML = "<span>↵ 发送 · ⇧↵ 换行 · / 快捷命令</span>";
+$("#ai-model").title = "当前模型";
+$("#ai-perm").title = "权限模式";
+$("#st-lang").textContent = "";
+$("#st-tokens").textContent = "";
+$("#st-backend-label").textContent = "本地服务 · 连接中…";
+$("#st-backend").title = "本地服务连接状态";
+$("#cp-wrap").remove();
+$('.aibody[data-ai="plan"]').remove();
+$('.aibody[data-ai="context"]').remove();
+setPanel(false);
 
 async function api(path, opts = {}) {
   const sep = path.includes("?") ? "&" : "?";
@@ -22,11 +130,43 @@ async function api(path, opts = {}) {
   return res.json();
 }
 
-/* ---- 状态徽标 ---- */
-$("#tb-demo").textContent = "Live";
+// 把上游模型错误翻成可行动的中文提示；原文保留在详情里。
+function humanModelError(raw) {
+  const text = String(raw || "");
+  const status = text.match(/返回\s*(\d{3})/)?.[1] || "";
+  const lower = text.toLowerCase();
+  let head = "模型调用失败";
+  if (status === "401" || lower.includes("api key") || lower.includes("unauthorized")) {
+    head = "API Key 缺失或无效";
+  } else if (status === "403" || lower.includes("permission")) {
+    head = "当前 Key 无权访问该模型";
+  } else if (status === "404" || lower.includes("not found")) {
+    head = "Base URL 或模型名不正确";
+  } else if (status === "429" || lower.includes("rate limit")) {
+    head = "请求受限或额度不足，请稍后再试";
+  } else if (lower.includes("timed out") || lower.includes("timeout")) {
+    head = "连接模型网关超时";
+  } else if (lower.includes("failed to fetch") || lower.includes("network")) {
+    head = "无法连接模型网关，请检查 Base URL 和网络";
+  }
+  return { head, detail: text.length > 240 ? text.slice(0, 240) + "…" : text };
+}
+
+/* ---- 状态与事件流 ---- */
 const beLabel = $("#st-backend-label");
 beLabel.textContent = "连接中…";
 $("#firstrun").classList.remove("show");
+
+// 窄屏自动隐藏的侧栏，在窗口恢复宽度时自动还原，避免面板“消失”后找不到入口。
+window.addEventListener("resize", () => {
+  if (innerWidth > 760) {
+    const sb = $("#sidebar");
+    if (sb.classList.contains("mob-hide")) {
+      sb.classList.remove("mob-hide");
+      $("#sb-handle").style.display = "";
+    }
+  }
+});
 
 /* ---- 事件流 ---- */
 let streamEl = null;
@@ -38,16 +178,13 @@ const toolCards = new Map();
 const toolCalls = new Map();
 const HTML_PATH_RE = /\.html?$/i;
 
-// AI 新建/覆盖 HTML 文件后，自动在内置浏览器开真实渲染预览；已存在的标签只刷新。
+// AI 写入 HTML 后，用编辑器已有的真实文件预览展示结果。
 function autoOpenHtmlFromTool(name, args, isError) {
   if (isError || !/write|edit/i.test(name)) return;
-  const rel = String(args?.path || "").replace(/^\.\//, "");
+  const rel = String(args?.path || args?.file_path || "").replace(/^\.\//, "");
   if (!HTML_PATH_RE.test(rel)) return;
-  delete FILE_CONTENT[rel]; // 强制下次 ensureContent 重新拉取磁盘新内容
-  const existed = S.tabs.some(x => x.id === "br:file:" + rel);
-  const t = openBrowserTab("file:" + rel);
-  gotoView("browser");
-  if (existed) renderBrowserTab(t); // 新标签 openTab 已渲染过；旧标签手动刷新
+  delete FILE_CONTENT[rel];
+  openPreview(rel);
 }
 
 /* marked v12 不带消毒；白名单清洗模型/工具返回的 HTML，守住 XSS 边界。 */
@@ -191,8 +328,8 @@ function liveApproval(ev) {
 }
 
 const es = new EventSource(`/api/events?token=${encodeURIComponent(TOKEN)}`);
-es.onopen = () => { beLabel.textContent = "本地后端已连接"; };
-es.onerror = () => { beLabel.textContent = "后端断开 · 重连中"; };
+es.onopen = () => { beLabel.textContent = "本地服务已连接"; };
+es.onerror = () => { beLabel.textContent = "本地服务断开 · 重连中"; };
 es.onmessage = (e) => {
   const ev = JSON.parse(e.data);
   switch (ev.type) {
@@ -271,7 +408,110 @@ es.onmessage = (e) => {
   }
 };
 
-/* ---- 发送 / 停止（接管模拟流） ---- */
+/* ---- 发送 / 停止 ---- */
+const AGENT_LABELS = { idle: "空闲", planning: "规划中", running: "运行中", waitingapproval: "等待批准", waitinginput: "等待输入", paused: "已暂停", completed: "已完成", failed: "失败", cancelled: "已取消" };
+// 记录模型可用性，供空状态和错误通知给出可行动入口。
+const liveModel = { keyConfigured: false };
+notice = function (text, kind = "info") {
+  const el = document.createElement("div");
+  el.className = "mcard decision-card notice-line " + kind;
+  const isModelError = kind === "err" && text.includes("模型调用失败");
+  if (isModelError) {
+    const h = humanModelError(text.replace(/^模型调用失败：?/, ""));
+    el.innerHTML = `<span class="n-ic">${ic("err", 13)}</span><span class="live-err-text"></span>`;
+    el.querySelector(".live-err-text").textContent = h.head + (h.detail ? `：${h.detail}` : "");
+    const btn = document.createElement("button");
+    btn.className = "mini-btn primary";
+    btn.style.marginLeft = "8px";
+    btn.textContent = "打开模型设置";
+    btn.onclick = () => openTab({ id: "settings", kind: "settings", title: "设置", icon: "gear" });
+    el.appendChild(btn);
+  } else {
+    el.innerHTML = `<span class="n-ic">${ic(kind === "err" ? "err" : kind === "ok" ? "check" : "info", 13)}</span><span></span>`;
+    el.querySelector("span:last-child").textContent = text;
+  }
+  return addMsgEl("agent", el);
+};
+setAgentState = function (state) {
+  S.agentState = state;
+  S.running = ["planning", "running", "waitingapproval", "waitinginput"].includes(state);
+  const badge = $("#ai-agent");
+  badge.className = `agent-badge st-${state}${state === "running" || state === "planning" ? " pulse" : ""}`;
+  $("#ai-agent-label").textContent = AGENT_LABELS[state] || state;
+  const sendBtn = $("#btn-send");
+  if (sendBtn) {
+    sendBtn.classList.toggle("stop", S.running);
+    sendBtn.innerHTML = ic(S.running ? "stop" : "send", 14);
+    sendBtn.setAttribute("aria-label", S.running ? "停止" : "发送");
+  }
+  const codey = $("#ai-codey");
+  if (codey) codey.src = buckSrc(20, state);
+};
+
+curSession = function () {
+  return S.sessions[S.sessionId] || { title: "新会话", msgs: [], plan: null, todos: [], state: "idle" };
+};
+renderCheckpoint = function () {};
+syncPlan = function () {};
+renderMsgs = function () {
+  const host = $("#msgs");
+  host.innerHTML = "";
+  for (const m of curSession().msgs || []) host.appendChild(msgWrap(m));
+  if (!(curSession().msgs || []).length) {
+    host.innerHTML = `<div class="empty" style="padding:30px 16px"><img class="e-codey" src="${buckSrc(88, "idle")}" alt="Buck">描述一个任务开始<br><span style="font-size:12px">可用 @ 引用工作区文件，或直接描述要解决的问题</span></div>`;
+    if (!liveModel.keyConfigured) {
+      const cta = document.createElement("div");
+      cta.className = "live-note";
+      cta.style.margin = "0 16px";
+      cta.innerHTML = `<b>还未配置可用模型</b><br><span style="font-size:11.5px">填写 API Key、Base URL 并测试连接后即可开始委托任务。</span>`;
+      const btn = document.createElement("button");
+      btn.className = "mini-btn primary";
+      btn.style.marginTop = "8px";
+      btn.textContent = "配置模型";
+      btn.onclick = () => openTab({ id: "settings", kind: "settings", title: "设置", icon: "gear" });
+      cta.appendChild(btn);
+      host.appendChild(cta);
+    }
+  }
+  scrollMsgs();
+};
+syncAiTabs = function () {
+  const bar = $("#ai-tabs");
+  if (!bar) return;
+  bar.innerHTML = "";
+  const waiting = S.approvals.filter(a => a.decided == null).length;
+  for (const [id, label, icon] of AI_TABS) {
+    const b = document.createElement("button");
+    b.className = "aitab" + (S.aiTab === id ? " on" : "");
+    b.setAttribute("role", "tab");
+    b.innerHTML = ic(icon, 12) + esc(label) + (id === "chat" && waiting ? `<span class="cnt warn">${waiting}</span>` : "");
+    b.onclick = () => setAiTab(id);
+    bar.appendChild(b);
+  }
+};
+setAiTab = function (id) {
+  S.aiTab = AI_TABS.some(t => t[0] === id) ? id : "chat";
+  $$(".aibody").forEach(b => b.classList.toggle("show", b.dataset.ai === S.aiTab));
+  if (S.aiTab === "activity") renderActivityTab(); else renderMsgs();
+  syncAiTabs();
+};
+syncStatus = function () {
+  const project = $("#tb-proj-name");
+  if (project) project.textContent = S.ws.name;
+  const branch = $("#st-branch-name");
+  if (branch) branch.textContent = S.git.branch;
+  const lang = $("#st-lang");
+  if (lang) {
+    const act = S.tabs.find(t => t.id === S.active);
+    lang.textContent = act?.kind === "file" ? FILE_LANG(act.path) : "";
+  }
+  const token = $("#st-tokens");
+  if (token) token.textContent = S.tokensUsed.up || S.tokensUsed.down ? `↑ ${kt(S.tokensUsed.up)} ↓ ${kt(S.tokensUsed.down)}` : "";
+  // 状态栏模型名同步为后端真实模型，避免残留原型硬编码的 claude-sonnet-4-5。
+  const stModel = $("#st-model");
+  if (stModel && S.model) stModel.textContent = S.model;
+};
+
 function readAsDataURL(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -365,6 +605,17 @@ $("#img-input").onchange = e => {
 };
 
 /* ---- 文件树 / 打开文件 ---- */
+const baseRenderSidebar = function () {
+  $("#sb-title").textContent = SB_TITLES[S.view] || "";
+  $("#sb-acts").innerHTML = "";
+  $("#sb-body").innerHTML = "";
+  SB_RENDER[S.view]?.($("#sb-body"), (icon, label, fn) => {
+    const b = document.createElement("button");
+    b.className = "icon-btn"; b.title = label; b.setAttribute("aria-label", label);
+    b.innerHTML = ic(icon, 13); b.onclick = fn; $("#sb-acts").appendChild(b);
+  });
+};
+renderSidebar = baseRenderSidebar;
 async function loadTree() {
   const r = await api("/api/files/tree");
   TREE.length = 0;
@@ -400,6 +651,7 @@ window.saveFileLive = async (rel, content) => {
     method: "PUT",
     body: JSON.stringify({ content }),
   });
+  loadGitStatus().catch(() => {});
   for (const t of S.tabs) {
     if (t.kind === "preview" && t.path === rel) renderPreviewTab(t);
   }
@@ -423,6 +675,7 @@ async function liveRenameFile(path) {
     });
     closeTabsForPath(path);
     await loadTree();
+    loadGitStatus().catch(() => {});
     toast("已重命名为 " + newPath, "ok");
     openFile(newPath);
   } catch (e) {
@@ -439,6 +692,7 @@ async function liveDeleteFile(path) {
     });
     closeTabsForPath(path);
     await loadTree();
+    loadGitStatus().catch(() => {});
     toast("已删除 " + path, "ok");
   } catch (e) {
     toast("删除失败：" + e.message, "err");
@@ -461,6 +715,7 @@ newFileDialog = function (isDir) {
       });
       closeDrawer();
       await loadTree();
+      loadGitStatus().catch(() => {});
       toast("已创建 " + v, "ok");
       if (!isDir) openFile(v);
     } catch (e) {
@@ -479,8 +734,7 @@ fileMenu = function (x, y, path) {
     { label: "Copy Path", icon: "copy", fn: () => copyText(S.ws.path + "/" + path, "绝对路径已复制") },
     { label: "Copy Relative Path", icon: "copy", fn: () => copyText(path, "相对路径已复制") },
     { sep: true },
-    { label: "Add to AI Context", icon: "layers", fn: () => { addContext({ src: "ref", icon: "at", path, sum: "用户引用 · " + FILE_LANG(path), tokens: Math.ceil((FILE_CONTENT[path] || "").length / 4), on: true, upd: clock() }); setAiTab("context"); toast("已加入 AI 上下文：" + path, "ok"); } },
-    { label: "Ask AI About This File", icon: "spark", fn: () => { gotoView("assistant"); setAiTab("chat"); const inp = $("#input"); inp.value = "解释 @" + path + " 的职责与潜在风险"; inp.focus(); autoGrow(); } },
+    { label: "Ask AI About This File", icon: "spark", fn: () => { gotoView("assistant"); setAiTab("chat"); const inp = $("#input"); inp.value = "解释 @" + path + " 的职责与潜在风险"; inp.focus(); } },
     { sep: true },
     { label: "重命名 / 移动…", icon: "edit", fn: () => liveRenameFile(path) },
     { label: "删除", icon: "trash", danger: true, fn: () => liveDeleteFile(path) },
@@ -748,15 +1002,6 @@ switchWorkspace = async function (name, path) {
   }
 };
 
-const _setPerm = setPerm;
-setPerm = function (mode) {
-  _setPerm(mode);
-  api("/api/permission-mode", {
-    method: "POST",
-    body: JSON.stringify({ decision: mode }),
-  }).catch(e => toast("权限切换失败：" + e.message, "err"));
-};
-
 const _applyTheme = applyTheme;
 applyTheme = function () {
   _applyTheme();
@@ -880,9 +1125,6 @@ $("#sb-body").addEventListener("input", e => {
     scheduleSessionSearch();
   }
 });
-
-// 原型 renderSidebar 保存在此；浏览器/会话两个视图的接管在下方合并实现。
-const _renderSidebar = renderSidebar;
 
 async function liveSwitchSession(id) {
   if (id === liveSessions.currentId || S.running) {
@@ -1077,17 +1319,6 @@ SB_RENDER.runtime = function (body, addAct) {
     loadRuntime().then(() => toast("运行状态已刷新", "ok")).catch(e => toast("刷新失败：" + e.message, "err"));
   });
   const rt = S.runtime || { workers: [], cron: [], teams: [] };
-  body.appendChild(collapsible("终端会话", S.terminals.length, c => {
-    for (const t of S.terminals) {
-      const r = document.createElement("div"); r.className = "sb-row";
-      r.innerHTML = `<span class="dot ${t.agent ? "agent" : "run"}"></span><span class="grow mono" style="font-size:11px">${esc(t.label)}</span>` + (t.agent ? `<span class="sub">Agent</span>` : "");
-      const x = document.createElement("button"); x.className = "icon-btn"; x.style.width = "20px"; x.style.height = "20px"; x.title = "关闭终端"; x.innerHTML = ic("x", 10);
-      x.onclick = e => { e.stopPropagation(); closeTerminal(t.id); };
-      r.appendChild(x);
-      r.onclick = () => { setPanel(true); setPanelTab("terminal"); S.activeTerm = t.id; renderTerminalPanel(); };
-      c.appendChild(r);
-    }
-  }));
   body.appendChild(collapsible("后台任务", S.tasks.length, c => {
     if (!S.tasks.length) { c.innerHTML = `<div class="sb-empty">暂无后台任务</div>`; return; }
     for (const t of S.tasks) {
@@ -1097,8 +1328,8 @@ SB_RENDER.runtime = function (body, addAct) {
       c.appendChild(r);
     }
   }));
-  body.appendChild(collapsible("Worker", rt.workers.length, c => {
-    if (!rt.workers.length) { c.innerHTML = `<div class="sb-empty">暂无 Worker</div>`; return; }
+  // Worker / 定时任务 / Team 属于高级能力：无数据时不占位，减少空模块噪音。
+  if (rt.workers.length) body.appendChild(collapsible("Worker", rt.workers.length, c => {
     for (const w of rt.workers) {
       const r = document.createElement("div"); r.className = "sb-row";
       const dot = w.state === "failed" ? "err" : w.state === "prompt_running" || w.state === "ready" ? "run" : "idle";
@@ -1107,8 +1338,7 @@ SB_RENDER.runtime = function (body, addAct) {
       c.appendChild(r);
     }
   }));
-  body.appendChild(collapsible("定时任务", rt.cron.length, c => {
-    if (!rt.cron.length) { c.innerHTML = `<div class="sb-empty">暂无定时任务</div>`; return; }
+  if (rt.cron.length) body.appendChild(collapsible("定时任务", rt.cron.length, c => {
     for (const job of rt.cron) {
       const r = document.createElement("div"); r.className = "sb-row";
       r.innerHTML = `<span class="dot ${job.running ? "run" : "idle"}"></span><span class="grow" style="font-size:11px">${esc(job.name)}</span><span class="sub">${fmtInterval(job.interval)}</span>`;
@@ -1129,20 +1359,11 @@ SB_RENDER.runtime = function (body, addAct) {
       c.appendChild(r);
     }
   }));
-  body.appendChild(collapsible("Team", rt.teams.length, c => {
-    if (!rt.teams.length) { c.innerHTML = `<div class="sb-empty">暂无 Team</div>`; return; }
+  if (rt.teams.length) body.appendChild(collapsible("Team", rt.teams.length, c => {
     for (const team of rt.teams) {
       const r = document.createElement("div"); r.className = "sb-row";
       r.innerHTML = `<span class="dot idle"></span><span class="grow" style="font-size:11px">${esc(team.name)}</span><span class="sub">${team.task_count} 任务</span>`;
       r.title = team.task_ids.join(" · ");
-      c.appendChild(r);
-    }
-  }));
-  body.appendChild(collapsible("Docker 容器", S.docker.containers.length, c => {
-    for (const d of S.docker.containers) {
-      const r = document.createElement("div"); r.className = "sb-row";
-      r.innerHTML = `<span class="dot ${d.state === "running" ? "ok" : "idle"}"></span><span class="grow mono" style="font-size:11px">${esc(d.name)}</span><span class="sub">${d.state}</span>`;
-      r.onclick = () => openDockerTab();
       c.appendChild(r);
     }
   }));
@@ -1190,7 +1411,113 @@ setInterval(() => {
 }, 4000);
 
 /* ---- 模型配置真实接通 ---- */
-// 原型内置 MODELS 列表会过时；把后端真实模型注入，所有下拉渲染自然带上。
+cancelFlow = async function () {
+  if (!S.running) { toast("当前没有运行中的任务", "info"); return; }
+  try {
+    await api("/api/stop", { method: "POST" });
+    toast("已请求停止", "info");
+  } catch (e) { toast("停止失败：" + e.message, "err"); }
+};
+setPerm = async function (mode) {
+  if (!PERMS[mode] || mode === S.perm) return;
+  const previous = S.perm;
+  S.perm = mode;
+  renderAiHead(); syncStatus();
+  try {
+    await api("/api/permission-mode", { method: "POST", body: JSON.stringify({ decision: mode }) });
+    toast("权限模式：" + PERMS[mode], "ok");
+  } catch (e) {
+    S.perm = previous;
+    renderAiHead(); syncStatus();
+    toast("权限切换失败：" + e.message, "err");
+  }
+};
+
+/* ---- 命令面板 / @ 文件：使用工作区真实文件清单 ---- */
+let workspaceFiles = [];
+async function refreshWorkspaceFiles() {
+  try {
+    workspaceFiles = (await api("/api/files/list")).files || [];
+  } catch { /* 保留上一次可用清单，实际打开时仍会校验文件 */ }
+}
+drawPal = function () {
+  const q = $("#pal-input").value.trim().toLowerCase();
+  // 模型项在打开面板时按当前真实 MODELS 动态生成，避免持有已清空的旧快照。
+  const modelCmds = MODELS.map(m => ({ label: "模型：" + m, sub: "model", run: () => switchModel(m) }));
+  const cmds = [...PAL_CMDS, ...modelCmds].filter(c => !q || c.label.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q));
+  const files = workspaceFiles.filter(f => !q || f.toLowerCase().includes(q)).slice(0, 40)
+    .map(f => ({ label: f, sub: "文件", run: () => openFile(f) }));
+  palItems = (palMode === "file" ? [...files, ...cmds] : [...cmds, ...files]).slice(0, 40);
+  const list = $("#pal-list"); list.innerHTML = "";
+  if (!palItems.length) list.innerHTML = `<div class="empty">无匹配项</div>`;
+  palItems.forEach((it, i) => {
+    const el = document.createElement("div"); el.className = "pal-item" + (i === palSel ? " sel" : "");
+    el.innerHTML = `<span style="color:var(--muted);display:flex">${ic(it.key ? "spark" : "read",13)}</span><span>${esc(it.label)}</span><span class="pi-sub">${esc(it.sub)}</span>${it.key ? `<span class="pi-key">${it.key}</span>` : ""}`;
+    el.onclick = () => { closePalette(); it.run(); };
+    el.onmousemove = () => { palSel = i; syncPalSel(); };
+    list.appendChild(el);
+  });
+};
+openAtMenu = function (query = "") {
+  closeAt();
+  const q = query.toLowerCase();
+  const files = workspaceFiles.filter(f => f.toLowerCase().includes(q)).slice(0, 30);
+  if (!files.length) return;
+  atOpen = true;
+  const m = document.createElement("div"); m.id = "at-menu";
+  for (const path of files) {
+    const r = document.createElement("div"); r.className = "at-item";
+    r.innerHTML = `<span style="color:var(--accent);display:flex">${ic("read",12)}</span><span>${esc(path)}</span><span class="sub">${esc(FILE_LANG(path))}</span>`;
+    r.onclick = () => {
+      const input = $("#input");
+      const before = input.value.slice(0, input.selectionStart).replace(/@[\w./-]*$/, "@" + path + " ");
+      input.value = before + input.value.slice(input.selectionStart);
+      input.focus(); autoGrow(); closeAt();
+    };
+    m.appendChild(r);
+  }
+  $("#composer").appendChild(m);
+};
+insertAt = function (token) {
+  const input = $("#input");
+  input.value = input.value + "@" + token + " ";
+  input.focus(); autoGrow();
+};
+openPalette = function (mode = "cmd", preset = "") {
+  refreshWorkspaceFiles().then(() => { if ($("#palette-overlay").classList.contains("show")) drawPal(); });
+  palMode = mode; palSel = 0;
+  $("#palette-overlay").classList.add("show");
+  const inp = $("#pal-input"); inp.value = preset;
+  inp.placeholder = mode === "file" ? "输入文件名…" : "输入命令或文件名…";
+  drawPal(); setTimeout(() => inp.focus(), 20);
+};
+
+PAL_CMDS.splice(0, PAL_CMDS.length,
+  { label: "新建会话", sub: "会话", key: "⌘N", run: () => newSession() },
+  { label: "视图：Explorer", sub: "活动栏", key: "⌘1", run: () => gotoView("explorer") },
+  { label: "视图：AI Assistant", sub: "活动栏", key: "⌘2", run: () => gotoView("assistant") },
+  { label: "视图：Runtime", sub: "活动栏", key: "⌘3", run: () => gotoView("runtime") },
+  { label: "打开设置", sub: "设置", key: "⌘,", run: () => openTab({ id: "settings", kind: "settings", title: "设置", icon: "gear" }) },
+  { label: "查看 Git 历史", sub: "Git", run: () => { setPanel(true); setPanelTab("output"); } },
+  { label: "切换分屏编辑", sub: "编辑器", run: () => { S.split = !S.split; renderActiveFile(); syncTabs(); } },
+  { label: "切换侧边栏", sub: "布局", key: "⌘B", run: () => { S.sidebar = !S.sidebar; $("#sidebar").style.display = S.sidebar ? "" : "none"; $("#sb-handle").style.display = S.sidebar ? "" : "none"; } },
+  { label: "切换底部面板", sub: "布局", key: "⌘J", run: () => setPanel(!S.panel) },
+  { label: "收起 / 展开 AI 面板", sub: "布局", run: () => { S.aiCollapsed = !S.aiCollapsed; $("#ai").classList.toggle("collapsed", S.aiCollapsed); } },
+  { label: "切换深色 / 浅色主题", sub: "外观", key: "⌘⇧T", run: () => setThemeMode(S.theme === "dark" ? "light" : "dark") },
+  { label: "主题：跟随系统", sub: "外观", run: () => setThemeMode("system") },
+  ...Object.entries(PERMS).map(([mode, label]) => ({ label: "权限：" + label, sub: "安全", run: () => setPerm(mode) })),
+  { label: "停止当前运行", sub: "运行", key: "⌘.", run: () => cancelFlow() },
+);
+SLASH.splice(0, SLASH.length,
+  { cmd: "/model", desc: "切换模型", run: () => openPalette("cmd", "模型：") },
+  { cmd: "/permissions", desc: "切换权限模式", run: () => openPalette("cmd", "权限：") },
+  { cmd: "/commit", desc: "打开 Git 提交", run: () => { gotoView("explorer"); toast("在左侧 Git 面板暂存并提交", "info"); } },
+  { cmd: "/branch", desc: "分支管理", run: () => { gotoView("explorer"); branchMenu($("#sb-title")); } },
+);
+refreshWorkspaceFiles();
+
+/* ---- 模型配置真实接通 ---- */
+// Live 启动已清空原型 MODELS，这里只放后端当前真实模型；下拉按 MODELS 重建，杜绝残留假选项。
 function ensureModelOption(model) {
   if (!model || MODELS.includes(model)) return;
   MODELS.unshift(model);
@@ -1200,9 +1527,7 @@ function syncModelSelects(model) {
   ensureModelOption(model);
   for (const sel of [$("#tb-model"), $("#ai-model")]) {
     if (!sel) continue;
-    if (![...sel.options].some(o => o.value === model)) {
-      sel.add(new Option(model, model));
-    }
+    sel.innerHTML = MODELS.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
     sel.value = model;
   }
 }
@@ -1233,37 +1558,32 @@ for (const sel of ["#tb-model", "#ai-model"]) {
   el?.addEventListener("change", () => switchModel(el.value), true);
 }
 
-// 设置 Tab：原渲染跑完后接管模型区，并注入 Key 配置卡。
-const _renderSettingsTab = renderSettingsTab;
+// 设置页只保留真实生效的模型、权限、主题、沙箱和审批令牌。
 renderSettingsTab = function (t) {
-  _renderSettingsTab(t);
-  const col = t.el.querySelector(".doc-col");
-  if (!col || col.dataset.liveModel) return;
-  col.dataset.liveModel = "1";
+  const v = t.el;
+  v.innerHTML = "";
+  const sc = document.createElement("div"); sc.className = "doc-scroll"; v.appendChild(sc);
+  const col = document.createElement("div"); col.className = "doc-col"; sc.appendChild(col);
+  col.innerHTML = `<h2>设置</h2><div class="doc-sub">配置保存在本机，模型修改后立即生效。</div>
+    <h3>${ic("cpu",14)} 模型与权限</h3>
+    <div class="set-grid">
+      <div class="set-field"><label>默认模型</label><input id="set-model" autocomplete="off"></div>
+      <div class="set-field"><label>推理强度</label><select id="set-effort"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></div>
+      <div class="set-field"><label>权限模式</label><select id="set-perm">${Object.entries(PERMS).map(([k,l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
+      <div class="set-field"><label>主题</label><select id="set-theme"><option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option></select></div>
+    </div>
+    <h3>${ic("shield",14)} 安全</h3><div id="set-switches"></div>
+    <h3>${ic("key",14)} 审批令牌</h3><div id="set-tokens"></div>`;
+  col.querySelector("#set-perm").value = S.perm;
+  col.querySelector("#set-theme").value = S.themeMode;
+  col.querySelector("#set-perm").onchange = e => setPerm(e.target.value);
+  col.querySelector("#set-theme").onchange = e => setThemeMode(e.target.value);
+  col.querySelector("#set-switches").innerHTML = `<div class="switch-row"><span class="switch" id="set-sandbox" role="switch" aria-checked="false" tabindex="0"></span><span><b style="font-size:12px">macOS 沙箱</b><div class="fr-help" style="margin:0">限制 Bash、后台任务和插件工具向工作区外写入</div></span></div>`;
 
-  // Live 模式下「后端 API 地址」无意义，隐藏整块。
-  col.querySelector("#set-backend")?.closest(".set-field")?.remove();
-  col.querySelector("#set-backend-save")?.remove();
-
-  // 模型字段：写死的下拉换成可自由输入（datalist 仅给建议），支持网关自定义模型名。
-  const oldSel = col.querySelector("#set-model");
-  if (oldSel && oldSel.tagName === "SELECT") {
-    const input = document.createElement("input");
-    input.id = "set-model";
-    input.setAttribute("list", "model-suggestions");
-    input.placeholder = "输入模型名，如 ark-code-latest";
-    input.autocomplete = "off";
-    const dl = document.createElement("datalist");
-    dl.id = "model-suggestions";
-    dl.innerHTML = MODELS.map(m => `<option value="${m}">`).join("");
-    oldSel.replaceWith(input);
-    input.after(dl);
-  }
   const modelSel = col.querySelector("#set-model");
   const effortSel = col.querySelector("#set-effort");
   modelSel.onchange = () => switchModel(modelSel.value.trim());
-  effortSel.onchange = () =>
-    switchModel(S.model, effortSel.value);
+  effortSel.onchange = () => switchModel(S.model, effortSel.value);
 
   const card = document.createElement("div");
   card.className = "set-grid";
@@ -1274,7 +1594,7 @@ renderSettingsTab = function (t) {
     <div class="set-field"><label>Base URL（网关 / 自建必填）</label>
       <input id="set-baseurl" placeholder="https://…（留空用官方地址）" autocomplete="off"></div>
     <div class="set-field" style="display:flex;align-items:end;gap:8px">
-      <button class="mini-btn primary" id="key-save" style="flex:1">保存 Key</button>
+      <button class="mini-btn primary" id="key-save" style="flex:1">保存全部设置</button>
       <button class="mini-btn" id="key-test" style="flex:1">测试连接</button>
     </div>
     <div class="set-field full"><span class="fr-help" id="key-result"></span></div>`;
@@ -1291,10 +1611,16 @@ renderSettingsTab = function (t) {
   });
 
   $("#key-save").onclick = async () => {
-    const payload = {};
+    const btn = $("#key-save");
+    btn.disabled = true;
+    btn.textContent = "保存中…";
+    const payload = { base_url: $("#set-baseurl").value.trim() };
     const k = $("#set-key").value.trim();
     if (k) payload.api_key = k;
-    payload.base_url = $("#set-baseurl").value.trim();
+    // 一并保存默认模型，避免用户填了模型却只点保存导致丢失。
+    const m = modelSel.value.trim();
+    if (m) payload.model = m;
+    if (effortSel.value) payload.effort = effortSel.value;
     try {
       const r = await api("/api/model/key", {
         method: "PUT",
@@ -1303,11 +1629,25 @@ renderSettingsTab = function (t) {
       const state = $("#key-state");
       state.textContent = r.key_configured ? "已配置" : "缺失";
       state.className = "chip " + (r.key_configured ? "ok" : "err");
+      liveModel.keyConfigured = !!r.key_configured;
       $("#set-key").value = "";
-      $("#key-result").textContent = "已保存并热重建引擎";
+      if (r.resolved_model) {
+        S.model = r.resolved_model;
+        syncModelSelects(r.resolved_model);
+        syncStatus();
+        renderAiHead();
+      }
+      $("#key-result").textContent = "已保存模型、Base URL 和 Key，并热重建引擎";
       $("#key-result").style.color = "var(--ok)";
+      if (S.aiTab === "chat") renderMsgs();
+      toast("设置已保存", "ok");
     } catch (e) {
-      toast("Key 保存失败：" + e.message, "err");
+      $("#key-result").textContent = "保存失败：" + e.message;
+      $("#key-result").style.color = "var(--err)";
+      toast("保存失败：" + e.message, "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "保存全部设置";
     }
   };
 
@@ -1324,6 +1664,9 @@ renderSettingsTab = function (t) {
       if (k) payload.api_key = k;
       const b = $("#set-baseurl").value.trim();
       if (b) payload.base_url = b;
+      // 测试当前输入框里的模型，而不是已保存的旧模型。
+      const m = modelSel.value.trim();
+      if (m) payload.model = m;
       const r = await api("/api/model/test", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -1332,7 +1675,8 @@ renderSettingsTab = function (t) {
         res.textContent = `✓ 连通 · ${r.latency_ms}ms · 回复：${r.reply || "(空)"}`;
         res.style.color = "var(--ok)";
       } else {
-        res.textContent = "✕ " + r.error;
+        const h = humanModelError(r.error);
+        res.textContent = `✕ ${h.head}` + (h.detail ? `（详情：${h.detail}）` : "");
         res.style.color = "var(--err)";
       }
     } catch (e) {
@@ -1343,13 +1687,12 @@ renderSettingsTab = function (t) {
       btn.textContent = "测试连接";
     }
   };
+  attachSandbox(col);
+  attachTokens(col);
 };
 
-/* ---- 设置页：macOS 沙箱开关接真实后端（其余开关仍是原型演示态） ---- */
-const _renderSettingsTabLive = renderSettingsTab;
-renderSettingsTab = function (t) {
-  _renderSettingsTabLive(t);
-  const sw = t.el.querySelector("#set-sandbox");
+function attachSandbox(col) {
+  const sw = col.querySelector("#set-sandbox");
   if (!sw || sw.dataset.live) return;
   sw.dataset.live = "1";
   // 原型默认把开关显示成开；以 /api/state 的真实后端状态为准。
@@ -1392,11 +1735,8 @@ renderSettingsTab = function (t) {
   };
 };
 
-/* ---- 设置页：审批令牌列表 / 撤销 / 新建接真实令牌库 ---- */
-const _renderSettingsTabTokens = renderSettingsTab;
-renderSettingsTab = function (t) {
-  _renderSettingsTabTokens(t);
-  const host = t.el.querySelector("#set-tokens");
+function attachTokens(col) {
+  const host = col.querySelector("#set-tokens");
   if (!host) return;
   host.innerHTML = `<div id="tok-list"><div class="fr-help">加载中…</div></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
@@ -1471,362 +1811,16 @@ renderSettingsTab = function (t) {
   refresh();
 };
 
-/* ---- 集成页：模型分类只展示唯一的 OpenAI 兼容连接 ---- */
-const _renderIntegrationsTab = renderIntegrationsTab;
-renderIntegrationsTab = function (t) {
-  if (S.intCat !== "models") return _renderIntegrationsTab(t);
-  _renderIntegrationsTab(t);
-  const body = t.el.querySelector(".int-body");
-  if (!body || body.dataset.liveModel) return;
-  body.dataset.liveModel = "1";
-  const grid = body.querySelector(".int-grid");
-  if (grid) grid.remove();
-  api("/api/model").then(m => {
-    const card = document.createElement("div");
-    card.className = "conn-card";
-    card.style.gridColumn = "1 / -1";
-    card.innerHTML = `
-      <div class="r1"><span class="c-ic">${ic("cpu", 15)}</span>
-        <span style="min-width:0">
-          <div class="c-name">OpenAI 兼容网关 <span class="chip ok">唯一连接</span></div>
-          <div class="c-type">${esc(m.resolved_model || "")} · ${esc(m.base_url || "默认网关")}</div>
-        </span></div>
-      <div class="r2"><span class="chip ${m.key_configured ? "ok" : "err"}">
-        API Key · ${m.key_configured ? "已配置" : "缺失"}</span></div>
-      <div class="r3"><span class="grow"></span>
-        <button class="mini-btn" id="int-test">测试连接</button></div>`;
-    body.appendChild(card);
-    $("#int-test").onclick = async () => {
-      const btn = $("#int-test");
-      btn.disabled = true;
-      btn.textContent = "测试中…";
-      try {
-        const r = await api("/api/model/test", { method: "POST", body: "{}" });
-        toast(r.ok ? `连通 · ${r.latency_ms}ms` : "失败：" + r.error, r.ok ? "ok" : "err");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "测试连接";
-      }
-    };
-  });
-};
-
-/* ---- 内置浏览器：本地 iframe 实时预览 + 外部站点原生窗口（回退：后端抓取正文） ---- */
-// 本地服务走真实 iframe；桌面外壳下外部站点开 pywebview 原生子窗口（真渲染/可登录）；
-// 纯浏览器模式或开窗失败时回退 /api/browser/fetch 提取正文。
-const BROWSER_LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$)/i;
-
-// 桌面外壳（pywebview）内：外部站点走真实原生子窗口；纯浏览器模式回退到正文抓取。
-const nativeSupport = api("/api/browser/native").then(d => !!d.supported).catch(() => false);
-
-// 收藏种子是 Demo 数据；Live 启动清空，收藏只保留本次会话用户自己加的。
-S.bookmarks.length = 0;
-
-const browserStyle = document.createElement("style");
-browserStyle.textContent = `
-.bm-doc{flex:1;overflow:auto;padding:24px 30px;background:var(--bg)}
-.bm-doc h2{font-size:16px;margin:0 0 4px}
-.bm-doc .u{color:var(--muted);font-size:11px;word-break:break-all;margin-bottom:16px}
-.bm-doc-text{white-space:pre-wrap;font-size:12.5px;line-height:1.75;color:var(--text)}
-.bm-status{flex:1;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px}
-`;
-document.head.appendChild(browserStyle);
-
-function browserExtractPanel(t) {
-  const text = t.pageText || "";
-  if (!text) return null;
-  const ex = document.createElement("div");
-  ex.className = "bm-extract";
-  ex.innerHTML = `<b style="display:flex;align-items:center;gap:6px">${ic("read", 12)} 页面内容提取</b>
-    <div class="sum">${esc(text.slice(0, 140))}…</div>`;
-  const mkBtn = (primary, icon, label) => {
-    const b = document.createElement("button");
-    b.className = "mini-btn" + (primary ? " primary" : "");
-    b.innerHTML = ic(icon, 11) + " " + label;
-    return b;
-  };
-  const item = () => ({
-    src: "browser", icon: "globe", path: t.url, sum: text.slice(0, 80),
-    tokens: Math.ceil(text.length / 4), on: true, upd: clock(),
-  });
-  const b1 = mkBtn(false, "layers", "加入 AI 上下文");
-  b1.onclick = () => { addContext(item(), true); setAiTab("context"); toast("页面已加入上下文", "ok"); };
-  const b2 = mkBtn(true, "spark", "发送给 AI");
-  b2.onclick = () => {
-    addContext(item(), true);
-    gotoView("assistant"); setAiTab("chat");
-    const i = $("#input");
-    i.value = "总结这个页面并指出异常：@" + t.url;
-    i.focus(); autoGrow();
-  };
-  ex.appendChild(b1); ex.appendChild(b2);
-  return ex;
-}
-
-function liveBrowserHome(v, t) {
-  const home = document.createElement("div");
-  home.className = "bm-home";
-  home.innerHTML = `<h2>CodeMate 内置浏览器</h2>
-    <div class="sub">多标签 · 收藏 · 本地服务实时预览 · 外部页面真实原生窗口（可登录交互）· 发送给 AI。</div>
-    <div class="bm-grid"></div>`;
-  const grid = home.querySelector(".bm-grid");
-  for (const b of [...S.bookmarks, { title: "新标签页", url: "about:home" }]) {
-    const c = document.createElement("button");
-    c.className = "bm-card";
-    c.innerHTML = `<span style="color:var(--accent);display:flex">${ic("globe", 15)}</span>
-      <span class="t">${esc(b.title)}</span><span class="u">${esc(b.url)}</span>`;
-    c.onclick = () => {
-      t.url = b.url; t.history.push(b.url); t.hi++;
-      t.title = browserTitle(b.url);
-      renderBrowserTab(t); syncTabs();
-    };
-    grid.appendChild(c);
-  }
-  v.appendChild(home);
-}
-
-async function liveBrowserFile(v, t, seq) {
-  const rel = t.url.slice(5);
-  const frame = document.createElement("iframe");
-  frame.className = "bm-frame";
-  frame.title = "内置浏览器页面";
-  v.appendChild(frame);
-  let content;
-  try {
-    content = await ensureContent(rel);
-  } catch (e) {
-    if (seq !== t._liveSeq) return;
-    if (v.isConnected) v.querySelector(".bm-frame")?.remove();
-    const s = document.createElement("div");
-    s.className = "bm-status";
-    s.textContent = "文件加载失败：" + e.message;
-    v.appendChild(s);
-    return;
-  }
-  if (seq !== t._liveSeq || !v.isConnected) return; // 已被刷新/导航取代
-  if (HTML_PATH_RE.test(rel)) {
-    // 真实 HTML：原样渲染（与预览标签同一套沙箱与相对资源基址），不再当文本转义。
-    frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups");
-    frame._bmRel = rel;
-    frame.srcdoc = injectBase(content, baseTag(rel));
-    t.pageText = content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
-  } else {
-    frame.setAttribute("sandbox", "allow-scripts");
-    const body = md(content);
-    frame.srcdoc = `<!doctype html><html><head><style>body{font-family:system-ui;padding:22px 26px;max-width:760px;margin:0 auto;color:#1a1a1a;line-height:1.7;font-size:14px}pre{background:#f4f4f4;padding:10px;border-radius:8px;overflow:auto}code{font-family:ui-monospace,monospace;font-size:12px}h1{font-size:22px}}</style></head><body>${body}</body></html>`;
-    t.pageText = content.slice(0, 400);
-  }
-  const panel = browserExtractPanel(t);
-  if (panel) v.appendChild(panel);
-}
-
-async function liveBrowserHttp(v, t, seq) {
-  // 桌面外壳：外部站点用真实原生窗口；开窗失败或纯浏览器模式回退到正文抓取。
-  if (!BROWSER_LOCAL.test(t.url) && await nativeSupport) {
-    return liveBrowserNative(v, t, seq);
-  }
-  return liveBrowserFetch(v, t, seq);
-}
-
-// 真实原生子窗口（WKWebView/WebView2）：可登录、可交互、Cookie 跨启动保留。
-async function liveBrowserNative(v, t, seq) {
-  const status = document.createElement("div");
-  status.className = "bm-status";
-  status.id = "bm-status";
-  status.innerHTML = `<div style="font-size:13px">正在打开原生浏览器窗口…</div>`;
-  v.appendChild(status);
-
-  try {
-    await api("/api/browser/open", {
-      method: "POST",
-      body: JSON.stringify({ url: t.url }),
-    });
-  } catch (e) {
-    if (seq !== t._liveSeq || !v.isConnected) return;
-    status.remove();
-    return liveBrowserFetch(v, t, seq);
-  }
-  if (seq !== t._liveSeq || !v.isConnected) return;
-
-  const reopen = document.createElement("button");
-  reopen.className = "mini-btn primary";
-  reopen.textContent = "重新打开 / 置前窗口";
-  reopen.onclick = () => api("/api/browser/open", {
-    method: "POST", body: JSON.stringify({ url: t.url }),
-  }).then(() => toast("原生窗口已置前", "ok")).catch(err => toast(err.message, "err"));
-  const sysOpen = document.createElement("button");
-  sysOpen.className = "mini-btn";
-  sysOpen.textContent = "在系统浏览器打开";
-  sysOpen.onclick = () => { window.open(t.url, "_blank"); };
-  status.innerHTML = `<div style="font-size:13px;font-weight:600;color:var(--text)">真实页面已在独立原生窗口打开</div>
-    <div style="font-size:11px;word-break:break-all;max-width:480px">${esc(t.url)}</div>
-    <div style="font-size:11px;max-width:420px">独立窗口由系统 WebView 渲染，支持登录、交互与下载，登录态会保留。关闭窗口后可在此重新打开。</div>`;
-  status.append(reopen, sysOpen);
-
-  // 后台仍抓一份正文，保住「加入 AI 上下文 / 发送给 AI」；失败静默，真实窗口才是主界面。
-  try {
-    const fetched = await api("/api/browser/fetch", {
-      method: "POST",
-      body: JSON.stringify({ url: t.url }),
-    });
-    if (seq !== t._liveSeq || !v.isConnected) return;
-    if (fetched.title) { t.title = fetched.title; syncTabs(); }
-    t.pageText = fetched.text || "";
-    const panel = browserExtractPanel(t);
-    if (panel) v.appendChild(panel);
-  } catch { /* 正文提取是附加能力，开窗已成功 */ }
-}
-
-async function liveBrowserFetch(v, t, seq) {
-  const local = BROWSER_LOCAL.test(t.url);
-  if (local) {
-    // 本地开发服务器：直接嵌真实页面（跨端口天然跨源，触达不到主应用）。
-    const frame = document.createElement("iframe");
-    frame.className = "bm-frame";
-    frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-same-origin");
-    frame.title = "内置浏览器页面";
-    frame.src = t.url;
-    v.appendChild(frame);
-  } else {
-    const status = document.createElement("div");
-    status.className = "bm-status";
-    status.id = "bm-status";
-    status.textContent = "正在通过本地后端抓取页面…";
-    v.appendChild(status);
-  }
-
-  // 无论 iframe 与否都抓一份正文：跨源 iframe 自身的 DOM 读不到。
-  let data;
-  try {
-    data = await api("/api/browser/fetch", {
-      method: "POST",
-      body: JSON.stringify({ url: t.url }),
-    });
-  } catch (e) {
-    if (seq !== t._liveSeq) return;
-    let s = v.querySelector("#bm-status");
-    if (!s) { // 本地 iframe 分支没有预置状态节点，抓正文失败时补一个
-      s = document.createElement("div");
-      s.className = "bm-status";
-      s.id = "bm-status";
-      v.appendChild(s);
-    }
-    s.innerHTML = "";
-    const detail = e.message.replace(/^抓取失败：/, ""); // 后端 detail 自带前缀，本地提示只留异常名
-    const msg = document.createElement("div");
-    msg.textContent = local
-      ? "正文抓取失败：" + detail + "（本地页面本身仍在上方 iframe 中）"
-      : e.message; // 后端 detail 已带「抓取失败：」前缀
-    const retry = document.createElement("button");
-    retry.className = "mini-btn primary";
-    retry.textContent = "重试";
-    retry.onclick = () => renderBrowserTab(t);
-    s.append(msg, retry);
-    return;
-  }
-  if (seq !== t._liveSeq) return; // 新一次渲染已开始，丢弃过期响应
-
-  if (data.title) {
-    t.title = data.title;
-    syncTabs();
-  }
-  t.pageText = data.text || "";
-
-  if (!local) {
-    const status = v.querySelector("#bm-status");
-    status?.remove();
-    const doc = document.createElement("div");
-    doc.className = "bm-doc";
-    if (data.text) {
-      doc.innerHTML = `<h2></h2><div class="u"></div><div class="bm-doc-text"></div>`;
-      doc.querySelector("h2").textContent = data.title || browserTitle(t.url);
-      doc.querySelector(".u").textContent = data.final_url || t.url;
-      doc.querySelector(".bm-doc-text").textContent = data.text; // 抓取内容只作数据
-    } else {
-      doc.innerHTML = `<h2></h2><div class="u"></div>`;
-      doc.querySelector("h2").textContent = data.title || browserTitle(t.url);
-      doc.querySelector(".u").textContent = data.final_url || t.url;
-      const note = document.createElement("div");
-      note.className = "fr-help";
-      note.textContent = `非 HTML 资源（${data.content_type || "未知类型"}），无可提取正文，可在系统浏览器中打开。`;
-      doc.appendChild(note);
-    }
-    v.appendChild(doc);
-  }
-  const panel = browserExtractPanel(t);
-  if (panel) v.appendChild(panel);
-}
-
-// 工具栏与原型同构（同名 class 复用样式），只替换内容区的假实现。
-renderBrowserTab = function (t) {
-  const v = t.el;
-  v.innerHTML = "";
-  const bar = document.createElement("div");
-  bar.className = "bm-bar";
-  const mk = (icon, label, fn, dis) => {
-    const b = document.createElement("button");
-    b.className = "icon-btn";
-    b.title = label;
-    b.setAttribute("aria-label", label);
-    b.innerHTML = ic(icon, 13);
-    b.onclick = fn;
-    if (dis) b.style.opacity = ".35";
-    bar.appendChild(b);
-    return b;
-  };
-  mk("chevR", "后退", () => { if (t.hi > 0) { t.hi--; t.url = t.history[t.hi]; renderBrowserTab(t); } }, t.hi <= 0).style.transform = "rotate(180deg)";
-  mk("chevR", "前进", () => { if (t.hi < t.history.length - 1) { t.hi++; t.url = t.history[t.hi]; renderBrowserTab(t); } }, t.hi >= t.history.length - 1);
-  mk("refresh", "刷新", () => { renderBrowserTab(t); });
-  const addr = document.createElement("div");
-  addr.className = "bm-addr";
-  addr.innerHTML = `<span class="lock">${ic(t.url.startsWith("https") ? "lock" : "globe", 11)}</span><input value="${esc(t.url)}" aria-label="地址栏" spellcheck="false">`;
-  addr.querySelector("input").addEventListener("keydown", e => {
-    if (e.key !== "Enter") return;
-    let u = e.currentTarget.value.trim();
-    if (u && !/^(https?:|file:|about:)/.test(u)) {
-      // 裸地址的本地服务器几乎都是 http；公网默认 https。
-      u = (BROWSER_LOCAL.test("http://" + u) ? "http://" : "https://") + u;
-    }
-    t.history = t.history.slice(0, t.hi + 1);
-    t.history.push(u); t.hi++; t.url = u;
-    t.title = browserTitle(u);
-    renderBrowserTab(t); syncTabs();
-  });
-  bar.appendChild(addr);
-  mk("star", "收藏当前页", bookmarkCurrent);
-  mk("external", "在系统浏览器打开", () => {
-    if (t.url.startsWith("http")) { window.open(t.url, "_blank"); toast("已请求系统浏览器打开", "ok"); }
-    else toast("本地页面无需外部打开", "info");
-  });
-  v.appendChild(bar);
-
-  // 单调序号：刷新/导航会触发新渲染，过期的异步响应不得再写入这个标签。
-  const seq = (t._liveSeq || 0) + 1;
-  t._liveSeq = seq;
-  t.pageText = "";
-  if (t.url === "about:home") return liveBrowserHome(v, t);
-  if (t.url.startsWith("file:")) return liveBrowserFile(v, t, seq);
-  return liveBrowserHttp(v, t, seq);
-};
-
-// 侧栏「本地预览」是硬编码的 fastapi-shop 假数据，Live 下整段移除；
-// 打开的页面/收藏两节由真实 S.tabs / S.bookmarks 驱动，保留。
-const _renderSidebarBrowser = _renderSidebar;
+/* ---- 侧栏：会话列表与非仓库空态 ---- */
 renderSidebar = function () {
-  _renderSidebarBrowser();
-  if (S.view === "browser") {
-    for (const h of document.querySelectorAll("#sb-body .sec-title")) {
-      if (h.textContent.includes("本地预览")) h.parentElement.remove();
-    }
-    return;
-  }
+  baseRenderSidebar();
   if (S.view === "explorer" && S.git.isRepo === false) {
-    // 原型此处固定写「工作区干净」，非仓库工作区会误导。
     for (const h of document.querySelectorAll("#sb-body .sec-title")) {
       if (!h.textContent.includes("Git ·")) continue;
       const empty = h.parentElement.querySelector(".sb-empty");
       if (empty) empty.textContent = "当前工作区不是 git 仓库 · 打开仓库目录后可用";
     }
+    return;
   }
   if (S.view !== "assistant") return;
   const body = $("#sb-body");
@@ -1839,19 +1833,15 @@ renderSidebar = function () {
     search.after(list);
   }
   for (const node of [...body.children]) {
-    if (node !== search && node !== list) node.remove(); // 去掉原型 mock 列表与「历史任务」
+    if (node !== search && node !== list) node.remove();
   }
   drawSessionList();
 };
 
 /* ---- Git · Source Control ---- */
-// 原型把分支/改动/历史写死在 S.git 里，提交走 demoResult 假 hash。
-// Live 下 git.* 换成带 token 的真实请求；其余 Backend 调用仍按原样回退 Demo，
-// 因为 redis/docker/mcp 这些面板后端还没有对应端点。
-const _backendCall = Backend.call.bind(Backend);
-
+// 只有已接通接口的操作可调用；未实现的能力明确失败，不回退模拟结果。
 Backend.call = async function (name, payload = {}) {
-  if (!name.startsWith("git.")) return _backendCall(name, payload);
+  if (!name.startsWith("git.")) throw new Error("该功能尚未接入本地后端：" + name);
   const ep = API_ENDPOINTS[name];
   if (!ep) throw new Error("未知端点 " + name);
   const data = await api(ep.p, { method: ep.m, body: JSON.stringify(payload) });
@@ -1957,24 +1947,42 @@ branchMenu = async function (anchor) {
   openMenu(r.left, r.bottom + 4, items);
 };
 
-// 输出面板固定挂「Demo」徽标；git 频道现在是真实 git log。
-const _renderOutputPanel = renderOutputPanel;
+// Git 历史直接来自本地仓库。
 renderOutputPanel = function () {
-  _renderOutputPanel();
-  if (S.outputChannel !== "git" || !S.git.isRepo) return;
-  const tag = document.querySelector('.pbody[data-p="output"] .demo-tag');
-  if (tag) { tag.textContent = "本地仓库"; tag.style.color = "var(--ok)"; }
+  const host = $('.pbody[data-p="output"]');
+  host.innerHTML = `<div class="log-toolbar"><b style="font-size:11.5px">Git 历史</b></div>`;
+  const pre = document.createElement("div");
+  pre.className = "log-host";
+  pre.innerHTML = (S.outputLogs.git || []).map(l => `<div class="log-line info"><span>${esc(l)}</span></div>`).join("") || `<div class="empty">暂无提交历史</div>`;
+  host.appendChild(pre);
 };
 
 /* ---- 启动：拉真实工作区 ---- */
-// 原型给 FILE_CONTENT 灌了 fastapi-shop 种子；不清掉的话，同名真实文件
-// （README.md、app/main.py…）会永远命中种子，/api/files/content 拉不到。
+// 清空原型文件缓存；所有可见状态必须由本机接口重新加载。
 for (const k of Object.keys(FILE_CONTENT)) delete FILE_CONTENT[k];
-// 上下文与用量同理：种子是 fastapi-shop 演示数据，Live 从零开始计。
-S.context.length = 0;
-S.tokensUsed = { up: 0, down: 0 };
+S.sessions = {};
+S.problems = [];
+S.terminals = [];
+S.tasks = [];
+S.logs = [];
+S.context = [];
+S.checkpoints = [];
+S.docker = { containers: [], images: [] };
+S.connections = [];
+S.mcp = [];
+S.providers = [];
+S.plugins = [];
+S.skills = [];
+S.hooks = [];
 S.tokens = [];
+S.outputLogs = {};
+S.activeTerm = null;
+S.tokensUsed = { up: 0, down: 0 };
+syncActivity();
+setPanel(false);
+setPanelTab("tasks");
 syncStatus();
+syncAiTabs();
 loadTree().catch(e => toast("文件树加载失败：" + e.message, "err"));
 loadGitStatus().catch(e => toast("Git 状态加载失败：" + e.message, "err"));
 api("/api/state")
@@ -1990,11 +1998,13 @@ api("/api/state")
   .catch(() => {});
 api("/api/model")
   .then(m => {
+    liveModel.keyConfigured = !!m.key_configured;
     S.model = m.resolved_model;
     S.effort = m.effort;
     syncModelSelects(m.resolved_model);
     renderAiHead();
     syncStatus();
+    if (S.aiTab === "chat") renderMsgs();
   })
   .catch(() => {});
 })();

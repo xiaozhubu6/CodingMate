@@ -20,13 +20,17 @@ from codingagent.server.bridge import ServerBridge
 class StubSettings:
     def __init__(self) -> None:
         self.model = "test-model"
-        self.resolved_model = "test-model"
         self.permission_mode = "workspace_write"
         self.sandbox = False
         self.effort = "high"
         self.api_key = "stub-key"
         self.base_url = ""
         self.applied: object = None
+
+    # 与真实 Settings.resolved_model 一致：跟随 model 字段。
+    @property
+    def resolved_model(self) -> str:
+        return self.model
 
     def save(self) -> None:
         self.saved = True
@@ -156,6 +160,80 @@ def test_token_required(client) -> None:
     assert c.get("/api/state", headers={"X-API-Token": "secret-token"}).status_code == 200
 
 
+def test_code_assets_are_not_cached(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    assert c.get("/", headers=h).headers["cache-control"] == "no-store"
+    js = c.get("/app-live.js", headers=h)
+    assert js.status_code == 200
+    assert js.headers["cache-control"] == "no-store"
+    # 图片等二进制资源允许缓存，不强制 no-store。
+    png = c.get("/assets/mascot/buck/favicon/favicon-32.png", headers=h)
+    assert png.status_code == 200
+    assert png.headers.get("cache-control", "") != "no-store"
+
+
+def test_index_fingerprints_live_js(client) -> None:
+    c, _ = client
+    html = c.get("/", headers={"X-API-Token": "secret-token"}).text
+    # 入口页给 app-live.js 注入内容哈希，JS 改动后 URL 变化，旧缓存不会被复用。
+    assert 'src="app-live.js?v=' in html
+    # 带版本查询串仍能取到同一份脚本。
+    import re
+
+    versioned = re.search(r'src="(app-live\.js\?v=[a-f0-9]+)"', html).group(1)
+    js = c.get("/" + versioned, headers={"X-API-Token": "secret-token"})
+    assert js.status_code == 200
+    assert "MODELS.splice(0, MODELS.length);" in js.text
+
+
+def test_index_injects_boot_model_synchronously(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    html = c.get("/", headers=h).text
+    # 真实模型在服务端写进页面，前端同步可用，不依赖后续 fetch/SSE。
+    assert "window.__LIVE_BOOT__=" in html
+    assert "test-model" in html
+    assert "__LIVE_BOOT__" in c.get("/app-live.js", headers=h).text
+
+
+def test_sse_connections_do_not_starve_normal_api(client) -> None:
+    # 多个挂起的 SSE 长连接不得阻塞事件循环：普通 API 必须快速返回。
+    # 用线程模拟多个保持连接的 EventSource 客户端。
+    import threading
+    import time
+
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    errors: list[Exception] = []
+
+    def hold_sse() -> None:
+        try:
+            with c.stream("GET", "/api/events", headers=h) as resp:
+                assert resp.status_code == 200
+                for chunk in resp.iter_bytes():
+                    if chunk:
+                        break  # 收到首个 retry/ping 帧即证明通道可用
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=hold_sse, daemon=True) for _ in range(6)]
+    for t in threads:
+        t.start()
+    time.sleep(0.4)  # 让 SSE 连接先挂上去
+
+    start = time.time()
+    r = c.get("/api/model", headers=h)
+    elapsed = time.time() - start
+    assert r.status_code == 200
+    assert r.json()["resolved_model"] == "test-model"
+    # 旧实现下事件循环被 q.get 阻塞，普通请求会被拖到秒级甚至超时。
+    assert elapsed < 2.0
+    for t in threads:
+        t.join(timeout=3)
+    assert not errors
+
+
 def test_state_and_tree(client) -> None:
     c, bridge = client
     r = c.get("/api/state", headers={"X-API-Token": "secret-token"})
@@ -187,6 +265,21 @@ def test_file_read_save_and_escape(client, workspace: Path) -> None:
     )
     assert r.status_code == 200
     assert (workspace / "app" / "new.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_file_inventory_for_palette_and_at_completion(client, workspace: Path) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    (workspace / "app").mkdir(exist_ok=True)
+    (workspace / "app" / "main.py").write_text("print('ok')\n", encoding="utf-8")
+    (workspace / ".venv").mkdir()
+    (workspace / ".venv" / "ignored.py").write_text("not visible\n", encoding="utf-8")
+    assert c.get("/api/files/list").status_code == 401
+    r = c.get("/api/files/list", headers=h)
+    assert r.status_code == 200
+    assert "app/main.py" in r.json()["files"]
+    assert ".venv/ignored.py" not in r.json()["files"]
+    assert len(r.json()["files"]) <= 1000
 
 
 def test_ws_file_serving(client, workspace: Path) -> None:
@@ -487,6 +580,32 @@ def test_model_get_set_and_key(client) -> None:
     assert r.json()["key_configured"] is True
     assert s.api_key == "sk-new" and s.base_url == "https://gw"
     assert bridge.controller.applied_count == 2
+
+
+def test_model_key_endpoint_can_save_model_and_base_url_together(client) -> None:
+    # 一次保存同时落模型、base_url、Key，避免设置页只存 Key 丢模型。
+    c, bridge = client
+    h = {"X-API-Token": "secret-token"}
+    r = c.put(
+        "/api/model/key",
+        headers=h,
+        json={"model": "saved-via-key-endpoint", "base_url": "https://gw2", "effort": "low"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["resolved_model"] == "saved-via-key-endpoint"
+    s = bridge.controller.settings
+    assert s.model == "saved-via-key-endpoint"
+    assert s.base_url == "https://gw2"
+    assert s.effort == "low"
+
+    bridge.running = True
+    assert c.put("/api/model/key", headers=h, json={"model": "x"}).status_code == 409
+    bridge.running = False
+    # 只更新 base_url（不带 model）不应报错也不应清空模型。
+    r2 = c.put("/api/model/key", headers=h, json={"base_url": "https://gw3"})
+    assert r2.status_code == 200
+    assert bridge.controller.settings.model == "saved-via-key-endpoint"
 
 
 def test_model_test_endpoint(client, monkeypatch) -> None:
