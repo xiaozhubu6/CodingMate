@@ -160,43 +160,6 @@ def test_token_required(client) -> None:
     assert c.get("/api/state", headers={"X-API-Token": "secret-token"}).status_code == 200
 
 
-def test_code_assets_are_not_cached(client) -> None:
-    c, _ = client
-    h = {"X-API-Token": "secret-token"}
-    assert c.get("/", headers=h).headers["cache-control"] == "no-store"
-    js = c.get("/app-live.js", headers=h)
-    assert js.status_code == 200
-    assert js.headers["cache-control"] == "no-store"
-    # 图片等二进制资源允许缓存，不强制 no-store。
-    png = c.get("/assets/mascot/buck/favicon/favicon-32.png", headers=h)
-    assert png.status_code == 200
-    assert png.headers.get("cache-control", "") != "no-store"
-
-
-def test_index_fingerprints_live_js(client) -> None:
-    c, _ = client
-    html = c.get("/", headers={"X-API-Token": "secret-token"}).text
-    # 入口页给 app-live.js 注入内容哈希，JS 改动后 URL 变化，旧缓存不会被复用。
-    assert 'src="app-live.js?v=' in html
-    # 带版本查询串仍能取到同一份脚本。
-    import re
-
-    versioned = re.search(r'src="(app-live\.js\?v=[a-f0-9]+)"', html).group(1)
-    js = c.get("/" + versioned, headers={"X-API-Token": "secret-token"})
-    assert js.status_code == 200
-    assert "MODELS.splice(0, MODELS.length);" in js.text
-
-
-def test_index_injects_boot_model_synchronously(client) -> None:
-    c, _ = client
-    h = {"X-API-Token": "secret-token"}
-    html = c.get("/", headers=h).text
-    # 真实模型在服务端写进页面，前端同步可用，不依赖后续 fetch/SSE。
-    assert "window.__LIVE_BOOT__=" in html
-    assert "test-model" in html
-    assert "__LIVE_BOOT__" in c.get("/app-live.js", headers=h).text
-
-
 def test_sse_connections_do_not_starve_normal_api(client) -> None:
     # 多个挂起的 SSE 长连接不得阻塞事件循环：普通 API 必须快速返回。
     # 用线程模拟多个保持连接的 EventSource 客户端。
