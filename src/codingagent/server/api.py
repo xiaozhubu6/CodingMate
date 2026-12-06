@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
-import hashlib
 import json
 import os
 import queue
@@ -1033,32 +1032,13 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
 
     @app.get("/")
     async def index() -> StreamingResponse:
+        # 纯静态托管：不针对任何前端文件名做改写或注入，前端启动状态统一
+        # 经 /api/state 与 /api/model 在加载后拉取。
         page = web_root / "index.html"
         if not page.exists():
             raise HTTPException(status_code=404, detail="前端未安装")
-        html = page.read_bytes()
-        live_js = web_root / "app-live.js"
-        if live_js.is_file():
-            # 内容哈希指纹：前端 JS 改动后 URL 自动变化，客户端不会复用旧缓存。
-            version = hashlib.sha256(live_js.read_bytes()).hexdigest()[:12]
-            html = html.replace(
-                b'src="app-live.js"',
-                f'src="app-live.js?v={version}"'.encode(),
-            )
-            # 服务端把真实启动状态直接写进页面，前端在任何 fetch/SSE 之前同步可用，
-            # 即使后续网络请求被长连接阻塞，模型下拉也不会退回演示假数据。
-            c = bridge.controller
-            boot = {
-                "resolved_model": c.settings.resolved_model,
-                "key_configured": bool(c.settings.effective_api_key()),
-                "permission_mode": c.settings.permission_mode,
-                "workspace": str(c.workspace),
-            }
-            boot_json = json.dumps(boot, ensure_ascii=False).replace("<", "\\u003c")
-            boot_tag = f"<script>window.__LIVE_BOOT__={boot_json};</script>".encode()
-            html = html.replace(b"</head>", boot_tag + b"</head>", 1)
         return StreamingResponse(
-            iter([html]),
+            iter([page.read_bytes()]),
             media_type="text/html; charset=utf-8",
             # 入口页不缓存，确保总能拿到最新前端。
             headers={"Cache-Control": "no-store"},
