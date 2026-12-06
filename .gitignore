@@ -13,3 +13,10 @@ build/
 .codex/
 .cursor/
 .walicode/
+
+# 前端工程
+web/node_modules/
+web/dist/
+
+# 前端构建产物（由 web/ 工程生成）
+src/codingagent/server/web/

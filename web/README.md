@@ -1,0 +1,41 @@
+# 基础设施 Copilot · Web 前端
+
+Vue 3 + TypeScript + Vite + Tailwind CSS。构建产物是纯静态文件，直接输出到后端静态目录 `src/codingagent/server/web/`，由 FastAPI 同源托管，后端零改动。
+
+## 开发
+
+```bash
+npm install
+npm run dev      # 5173 端口，/api、/ws 代理到 127.0.0.1:8765 的后端
+npm run build    # 类型检查 + 构建，产物落到 ../src/codingagent/server/web/
+npm run preview
+```
+
+带真实后端联调时，先启动 codingagent 服务，再用其入口 URL 上的 `?token=` 访问；开发代理默认指向 8765 端口，若后端端口不同，调整 `vite.config.ts` 的 proxy target。
+
+## 结构
+
+```
+src/
+├── lib/
+│   ├── api.ts      # REST 客户端：X-API-Token 鉴权、401 处理
+│   ├── sse.ts      # EventSource 封装：自动重连，重连后触发状态校准
+│   └── types.ts    # 与后端 SSE/REST 契约对应的类型
+├── stores/app.ts   # 响应式状态：12 类 SSE 事件归并为聊天条目、会话、运行态
+├── components/
+│   ├── TopBar.vue          # 项目名/模型/权限/SSE 状态
+│   ├── SessionSidebar.vue  # 会话列表、搜索、新建/fork/删除
+│   ├── ChatStream.vue      # 聊天流、输入区、贴底滚动、审批吸顶提示
+│   ├── ToolCard.vue        # 工具调用卡（默认折叠，进行中自动展开）
+│   ├── ApprovalCard.vue    # 审批卡（10 分钟倒计时，once/session/always/deny）
+│   └── StatusBar.vue       # 运行态/SSE/token/沙箱
+└── App.vue         # 启动引导、鉴权失败态、全局错误提示
+```
+
+## 契约要点
+
+- 令牌只存内存，来自入口 URL 的 `?token=`，不写 localStorage。
+- SSE 是唯一实时通道，不轮询；断线重连后重拉 `/api/state` 校准（服务端不补历史事件）。
+- 同一时刻只允许一个 turn，重复发送后端返回 409。
+- 审批决策值：`once` / `session` / `always` / `deny`；服务端 600 秒无决策自动 deny。
+- 工具卡的只读/写标签是前端静态分类；Ops 工具的只读由后端按参数动态判定，以审批卡为准。
