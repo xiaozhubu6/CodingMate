@@ -61,6 +61,23 @@ def test_tool_veto_blocks_before_asking() -> None:
     assert Policy(mode=WORKSPACE_WRITE).authorize(Dangerous(), {}).kind == "deny"
 
 
+def test_per_call_read_only_classification() -> None:
+    """运维工具按语句内容决定要不要审批，而不是整把工具一刀切。"""
+
+    class Sql(BaseTool):
+        name = "OpsSql"
+        read_only = False
+
+        def read_only_for(self, args):
+            return str(args.get("sql", "")).strip().upper().startswith("SELECT")
+
+    write = Sql()
+    assert Policy(mode=WORKSPACE_WRITE).authorize(write, {"sql": "SELECT 1"}).kind == "allow"
+    assert Policy(mode=WORKSPACE_WRITE).authorize(write, {"sql": "DELETE FROM t"}).kind == "ask"
+    assert Policy(mode=READ_ONLY).authorize(write, {"sql": "SELECT 1"}).kind == "allow"
+    assert Policy(mode=READ_ONLY).authorize(write, {"sql": "DELETE FROM t"}).kind == "deny"
+
+
 def test_bash_check_catches_obvious_disasters() -> None:
     assert check_command("rm -rf /") is not None
     assert check_command("sudo apt install x") is not None

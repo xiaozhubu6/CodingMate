@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from codingagent.app import memory, plugins as plugin_store, skills as skill_store
+from codingagent.app.ops import close_all as close_ops_sessions
+from codingagent.app.ops.store import ConnectionStore
 from codingagent.app.settings import Settings
 from codingagent.app.telemetry import Telemetry
 from codingagent.app.workspace import open_workspace
@@ -71,6 +73,7 @@ class AgentController:
         self.ask_user: Callable[[dict[str, Any]], dict[str, Any]] | None = None
         self.skills: dict[str, skill_store.Skill] = {}
         self.plugins: list[plugin_store.Plugin] = []
+        self.connections = ConnectionStore()
         # Shared tool state (todo list, skills) survives engine rebuilds.
         self.state: dict[str, Any] = {}
         self.mcp: McpManager | None = None
@@ -201,6 +204,7 @@ class AgentController:
         self.state["sandbox"] = self.settings.sandbox
         self.state["cron_runner"] = self._run_cron_job
         self.state["worker_runner"] = self._run_worker_turn
+        self.state["connections"] = self.connections
         self.skills = self._discover_skills()
         self._register_plugin_tools()
         self._start_mcp()
@@ -343,6 +347,7 @@ class AgentController:
         lsp = self.state.get("lsp")
         if lsp is not None:
             lsp.close()
+        close_ops_sessions()
         tasks = self.state.get("tasks")
         if tasks is not None:
             tasks.stop_all()

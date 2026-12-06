@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from codingagent.app.ops.redis import RedisSession, _format_result
+from codingagent.app.ops.redis import RedisSession, _format_result, command_kind
 from codingagent.app.ops.store import ConnectionProfile
 
 
@@ -27,6 +27,7 @@ class FakePipeline:
 class FakeRedis:
     def __init__(self, **kwargs):
         self.kwargs = kwargs
+        self.commands: list[tuple] = []
         self.types = {"s": "string", "h": "hash", "l": "list", "z": "zset"}
         self.ttls = {"s": 60, "h": -1, "l": -1, "z": -1}
         self.closed = False
@@ -74,6 +75,7 @@ class FakeRedis:
         return 1
 
     def execute_command(self, *parts):
+        self.commands.append(parts)
         if parts[0] == "ECHO":
             return parts[1]
         if parts[0] == "LPUSH":
@@ -117,15 +119,40 @@ def test_scan_and_values(session) -> None:
 
 
 def test_execute_and_delete(session) -> None:
-    assert session.execute("ECHO hello") == "hello"
-    assert session.execute("LPUSH l x") == "3"
+    assert session.execute("ECHO hello", allow_write=True) == "hello"
+    assert session.execute("LPUSH l x", allow_write=True) == "3"
     assert session.execute("GET none") == "(nil)"
     assert session.delete("s") == 1
-    assert session.execute("") == ""
     session.close()
     assert not session.connected
     with pytest.raises(RuntimeError):
         session.info()
+
+
+def test_command_kind_splits_read_from_write() -> None:
+    assert command_kind("GET a") == "read"
+    assert command_kind("hgetall h") == "read"
+    assert command_kind("SCAN 0 MATCH x COUNT 10") == "read"
+    assert command_kind("SET a 1") == "write"
+    assert command_kind("DEL a") == "write"
+    assert command_kind("EXPIRE a 60") == "write"
+    assert command_kind("SOMEUNKNOWN a") == "write"
+
+
+def test_denied_commands_never_run() -> None:
+    for line in ("FLUSHALL", "FLUSHDB", "KEYS *", "EVAL x 0", "SHUTDOWN", "SCRIPT LOAD x"):
+        with pytest.raises(ValueError, match="不允许"):
+            command_kind(line)
+
+
+def test_execute_requires_allow_write_for_mutations(session) -> None:
+    with pytest.raises(RuntimeError, match="改动数据"):
+        session.execute("LPUSH l x")
+    with pytest.raises(ValueError, match="不允许"):
+        session.execute("FLUSHALL")
+    with pytest.raises(ValueError, match="为空"):
+        session.execute("   ")
+    assert session._client.commands == []
 
 
 def test_format_result() -> None:

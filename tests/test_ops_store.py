@@ -83,3 +83,26 @@ def test_corrupt_file_is_ignored(tmp_path: Path) -> None:
     )
     store = ConnectionStore(path)
     assert [p.name for p in store.list()] == ["ok"]
+
+def test_redacted_keeps_credentials_out(tmp_path: Path) -> None:
+    store = ConnectionStore(tmp_path / "connections.json")
+    profile = store.add(
+        "es",
+        "日志集群",
+        username="elastic",
+        password="pw-value",
+        extra={"api_key": "ApiKey secret", "url": "http://10.0.0.9:9200", "verify_tls": False},
+    )
+    view = profile.redacted()
+    assert "password" not in view
+    assert view["has_password"] is True
+    assert view["extra"]["api_key"] == "***"
+    assert view["extra"]["url"] == "http://10.0.0.9:9200"
+    assert view["extra"]["verify_tls"] is False
+    dumped = json.dumps(view, ensure_ascii=False)
+    assert "pw-value" not in dumped and "secret" not in dumped
+
+
+def test_blank_profile_has_no_password_flag(tmp_path: Path) -> None:
+    store = ConnectionStore(tmp_path / "connections.json")
+    assert store.add("redis", "缓存").redacted()["has_password"] is False

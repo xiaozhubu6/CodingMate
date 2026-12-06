@@ -1,16 +1,59 @@
-"""MySQL / PostgreSQL 会话：库表浏览 + SQL 执行（结果限行）。"""
+"""MySQL / PostgreSQL 会话：库表浏览 + SQL 执行（结果限行，写语句需显式放行）。"""
 
 from __future__ import annotations
 
 import datetime
 import decimal
 import json
+import re
 
 from codingagent.app import ops
 from codingagent.app.ops.store import ConnectionProfile
 
 CONNECT_TIMEOUT = 10
 QUERY_LIMIT = 200
+
+# 语句开头的动词：这些不可能改数据。
+READ_STATEMENTS = {"select", "show", "desc", "describe", "explain", "with"}
+# 挂在只读语句里的写形状：加锁、落盘到服务器文件。
+READ_SHAPE_WRITES = (
+    re.compile(r"\binto\s+(?:outfile|dumpfile)\b", re.IGNORECASE),
+    re.compile(r"\bfor\s+update\b", re.IGNORECASE),
+    re.compile(r"\block\s+in\s+share\s+mode\b", re.IGNORECASE),
+)
+# `WITH … INSERT/UPDATE/DELETE`（Postgres）与 `EXPLAIN ANALYZE DELETE`（MySQL）会真的执行。
+EMBEDDED_MUTATION = re.compile(r"\b(?:insert|update|delete|merge)\b", re.IGNORECASE)
+LINE_COMMENT = re.compile(r"--[^\n]*")
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+STRING_LITERAL = re.compile(
+    r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\""
+)
+
+
+def _bare(sql: str) -> str:
+    """Statement without comments and literals: what the verbs actually are."""
+    body = BLOCK_COMMENT.sub(" ", sql)
+    body = LINE_COMMENT.sub(" ", body)
+    return STRING_LITERAL.sub("''", body).strip().rstrip(";").strip()
+
+
+def statement_kind(sql: str) -> str:
+    """``"read"`` or ``"write"``; anything we cannot classify counts as a write.
+
+    Comments and literals are stripped first, so ``WHERE note LIKE '%update%'``
+    stays a read while ``UPDATE`` cannot hide behind a comment.
+    """
+    body = _bare(sql)
+    if not body:
+        raise ValueError("SQL 不能为空")
+    if ";" in body:
+        raise ValueError("一次只能执行一条语句")
+    head = body.split(None, 1)[0].lower()
+    if head not in READ_STATEMENTS:
+        return "write"
+    if head in ("with", "explain") and EMBEDDED_MUTATION.search(body):
+        return "write"
+    return "write" if any(p.search(body) for p in READ_SHAPE_WRITES) else "read"
 
 
 def _display(value) -> str:
@@ -138,9 +181,12 @@ class DbSession:
             self._conn = self._connect_raw(name)
         self.database = name
 
-    def query(self, sql: str, limit: int = QUERY_LIMIT) -> dict:
+    def query(self, sql: str, limit: int = QUERY_LIMIT, *, allow_write: bool = False) -> dict:
+        """Run one statement. Writes need ``allow_write`` because the connection autocommits."""
         if self._conn is None:
             raise RuntimeError("数据库未连接")
+        if statement_kind(sql) == "write" and not allow_write:
+            raise RuntimeError("该语句会改动数据，需先经批准再以 allow_write 执行")
         with self._conn.cursor() as cur:
             cur.execute(sql)
             if cur.description is None:

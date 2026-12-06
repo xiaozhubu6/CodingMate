@@ -12,6 +12,17 @@ from codingagent.app.ops.store import ConnectionProfile
 
 TIMEOUT = 15
 SEARCH_SIZE = 20
+MAX_SIZE = 200
+ALL_INDEX_ALIASES = {"*", "_all", "*:*", ""}
+
+
+def _index_path(index: str) -> str:
+    name = (index or "").strip()
+    if name in ALL_INDEX_ALIASES:
+        raise RuntimeError("请指定具体索引（或前缀通配），不允许全集群扫描")
+    if any(ch.isspace() for ch in name) or "/" in name or len(name) > 255:
+        raise RuntimeError(f"非法索引名：{name!r}")
+    return quote(name, safe="*,")
 
 
 class EsSession:
@@ -91,9 +102,10 @@ class EsSession:
         return sorted(rows, key=lambda r: r["index"])
 
     def search(self, index: str, query_text: str = "", size: int = SEARCH_SIZE) -> dict:
+        limit = max(1, min(int(size or SEARCH_SIZE), MAX_SIZE))
         text = (query_text or "").strip()
         if not text:
-            body: dict = {"query": {"match_all": {}}, "size": size}
+            body: dict = {"query": {"match_all": {}}, "size": limit}
         else:
             try:
                 parsed = json.loads(text)
@@ -103,11 +115,12 @@ class EsSession:
                 raise RuntimeError("查询必须是 JSON 对象")
             if "query" in parsed:
                 body = parsed
-                body.setdefault("size", size)
             else:
-                body = {"query": parsed, "size": size}
+                body = {"query": parsed}
+            # 请求体里的 size 不能突破上限
+            body["size"] = max(1, min(int(body.get("size") or limit), limit))
         data = self._request(
-            "POST", f"/{quote(index, safe='')}/_search", json=body
+            "POST", f"/{_index_path(index)}/_search", json=body
         )
         hits = data.get("hits", {})
         total = hits.get("total", {})
@@ -126,7 +139,7 @@ class EsSession:
 
     def get_doc(self, index: str, doc_id: str) -> dict:
         return self._request(
-            "GET", f"/{quote(index, safe='')}/_doc/{quote(doc_id, safe='')}"
+            "GET", f"/{_index_path(index)}/_doc/{quote(doc_id, safe='')}"
         )
 
     def close(self) -> None:

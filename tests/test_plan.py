@@ -7,6 +7,7 @@ from codingagent.engine.loop import Engine
 from codingagent.engine.session import Session
 from codingagent.models import (
     ModelEvent,
+    TextDelta,
     ModelRequest,
     StopEvent,
     ToolCall,
@@ -14,6 +15,7 @@ from codingagent.models import (
 )
 from codingagent.security.policy import FULL_ACCESS, Policy
 from codingagent.tools.base import ToolContext
+from codingagent.tools.base import BaseTool, ToolResult
 from codingagent.tools.files import WriteTool
 from codingagent.tools.plan import EnterPlanModeTool, ExitPlanModeTool
 from codingagent.tools.registry import ToolRegistry
@@ -71,3 +73,51 @@ def test_plan_mode_blocks_writes(tmp_path: Path) -> None:
     assert result.is_error
     assert "计划模式" in result.content
     assert not (tmp_path / "a.txt").exists()
+
+
+class ConditionalTool(BaseTool):
+    """按参数决定只读与否，计划模式下只放行只读那部分。"""
+
+    name = "OpsLike"
+    read_only = False
+
+    def __init__(self) -> None:
+        self.ran: list[str] = []
+
+    def read_only_for(self, args) -> bool:
+        return str(args.get("sql", "")).strip().upper().startswith("SELECT")
+
+    def execute(self, args, ctx) -> ToolResult:
+        self.ran.append(args["sql"])
+        return ToolResult("ok")
+
+
+class ReadThenWriteThenText:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def stream(self, request: ModelRequest) -> Iterator[ModelEvent]:
+        self.calls += 1
+        if self.calls == 1:
+            yield ToolUse(ToolCall(id="c1", name="OpsLike", arguments={"sql": "SELECT 1"}))
+            yield ToolUse(ToolCall(id="c2", name="OpsLike", arguments={"sql": "DELETE FROM t"}))
+            yield StopEvent("tool_use")
+        else:
+            yield TextDelta("查清了")
+            yield StopEvent("end_turn")
+
+
+def test_plan_mode_allows_conditional_reads(tmp_path: Path) -> None:
+    tool = ConditionalTool()
+    engine = Engine(
+        ReadThenWriteThenText(), ToolRegistry([tool]), Policy(mode=FULL_ACCESS)
+    )
+    engine.state["plan_mode"] = True
+    session = Session.new(tmp_path)
+
+    engine.run_turn(session, "查一下")
+
+    assert tool.ran == ["SELECT 1"]
+    results = session.messages[2].blocks
+    assert not results[0].is_error
+    assert results[1].is_error and "计划模式" in results[1].content

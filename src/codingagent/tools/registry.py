@@ -25,6 +25,13 @@ from codingagent.tools.misc import (
     StructuredOutputTool,
 )
 from codingagent.tools.notebook import NotebookEditTool
+from codingagent.tools.ops import (
+    OpsDockerTool,
+    OpsEsSearchTool,
+    OpsRedisTool,
+    OpsRemoteExecTool,
+    OpsSqlTool,
+)
 from codingagent.tools.plan import EnterPlanModeTool, ExitPlanModeTool
 from codingagent.tools.search import ToolSearchTool
 from codingagent.tools.shell import BashTool
@@ -143,5 +150,10 @@ def default_registry() -> ToolRegistry:
             WorkerObserveCompletionTool(),
             TeamCreateTool(),
             TeamDeleteTool(),
+            OpsSqlTool(),
+            OpsRedisTool(),
+            OpsEsSearchTool(),
+            OpsDockerTool(),
+            OpsRemoteExecTool(),
         ]
     )

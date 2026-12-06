@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 from codingagent.app.ops import docker as docker_mod
-from codingagent.app.ops.docker import DockerClient, DockerError
+from codingagent.app.ops.docker import DockerClient, DockerError, action_kind
 
 
 def fake_run(monkeypatch, outputs: dict, returncode: int = 0, stderr: str = ""):
@@ -71,3 +71,31 @@ def test_actions_and_logs(monkeypatch) -> None:
     assert calls[-1] == ["docker", "rmi", "nginx:latest"]
     assert client.logs("web", tail=50) == "line1"
     assert calls[-1] == ["docker", "logs", "--tail", "50", "web"]
+
+def test_action_kind_splits_read_from_write() -> None:
+    assert action_kind("ps") == "read"
+    assert action_kind("logs") == "read"
+    assert action_kind("stop") == "write"
+    assert action_kind("rm") == "write"
+    for banned in ("build", "exec", "run", "prune", ""):
+        with pytest.raises(DockerError):
+            action_kind(banned)
+
+
+def test_targets_cannot_look_like_cli_flags(monkeypatch) -> None:
+    calls = fake_run(monkeypatch, {"inspect": '{"Name":"web"}\n'})
+    client = DockerClient()
+    with pytest.raises(DockerError, match="以 - 开头"):
+        client.logs("-f")
+    with pytest.raises(DockerError, match="不能为空"):
+        client.inspect("  ")
+    with pytest.raises(DockerError, match="合法名称"):
+        client.remove_image("a b")
+    assert client.inspect("web") == {"Name": "web"}
+    assert calls[-1] == ["docker", "inspect", "--format", "{{json .}}", "web"]
+
+
+def test_logs_tail_is_capped(monkeypatch) -> None:
+    calls = fake_run(monkeypatch, {"logs": "x\n"})
+    DockerClient().logs("web", tail=99_999)
+    assert calls[-1] == ["docker", "logs", "--tail", str(docker_mod.LOGS_TAIL_MAX), "web"]

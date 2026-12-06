@@ -5,7 +5,12 @@ from decimal import Decimal
 
 import pytest
 
-from codingagent.app.ops.database import DbSession, _display, quote_ident
+from codingagent.app.ops.database import (
+    DbSession,
+    _display,
+    quote_ident,
+    statement_kind,
+)
 from codingagent.app.ops.store import ConnectionProfile
 
 
@@ -81,7 +86,7 @@ def test_mysql_browse_and_query() -> None:
     assert cols[0] == {"name": "id", "type": "int", "nullable": False, "key": "PRI"}
     result = session.query("SELECT 1")
     assert result["columns"] == ["1"] and result["rows"] == [["1"]]
-    result = session.query("UPDATE users SET x=1")
+    result = session.query("UPDATE users SET x=1", allow_write=True)
     assert result["columns"] == [] and result["rowcount"] == 3
     session.switch_database("other")
     assert session.database == "other"
@@ -140,3 +145,37 @@ def test_display_and_quoting() -> None:
     assert quote_ident("postgres", 'we"ird') == '"we""ird"'
     with pytest.raises(ValueError):
         DbSession(ConnectionProfile(id="t", kind="redis", name="x"))
+
+def test_statement_kind_splits_read_from_write() -> None:
+    assert statement_kind("SELECT 1") == "read"
+    assert statement_kind("  show tables ; ") == "read"
+    assert statement_kind("/* c */ EXPLAIN SELECT 1") == "read"
+    assert statement_kind("SHOW CREATE TABLE users") == "read"
+    assert statement_kind("SELECT * FROM t WHERE note LIKE '%update%'") == "read"
+
+    assert statement_kind("UPDATE t SET a=1") == "write"
+    assert statement_kind("SELECT 1 FOR UPDATE") == "write"
+    assert statement_kind("SELECT id INTO OUTFILE '/tmp/x' FROM t") == "write"
+    assert statement_kind("EXPLAIN ANALYZE DELETE FROM t") == "write"
+    assert statement_kind("WITH d AS (DELETE FROM t RETURNING id) SELECT * FROM d") == "write"
+
+
+def test_statement_kind_rejects_unsafe_shapes() -> None:
+    with pytest.raises(ValueError, match="一条语句"):
+        statement_kind("SELECT 1; DROP TABLE t")
+    with pytest.raises(ValueError, match="为空"):
+        statement_kind("-- 只有注释\n")
+
+
+def test_query_blocks_writes_without_allow_write() -> None:
+    def responder(sql, params):
+        return [], None, 1
+
+    session = make_session("mysql", responder)
+    with pytest.raises(RuntimeError, match="改动数据"):
+        session.query("DELETE FROM t")
+    assert session._conn.executed == []
+    assert session.query("DELETE FROM t", allow_write=True)["rowcount"] == 1
+    with pytest.raises(ValueError, match="一条语句"):
+        session.query("SELECT 1; SELECT 2")
+    session.close()

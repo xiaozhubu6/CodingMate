@@ -13,6 +13,8 @@ CONNECTIONS_PATH = CONFIG_DIR / "connections.json"
 
 KINDS = ("ssh", "mysql", "postgres", "redis", "es")
 DEFAULT_PORTS = {"ssh": 22, "mysql": 3306, "postgres": 5432, "redis": 6379, "es": 9200}
+# `extra` 里可能出现的凭据字段，回显前一律打码。
+SECRET_FIELDS = {"password", "passphrase", "private_key", "api_key", "token"}
 
 
 @dataclass
@@ -33,6 +35,17 @@ class ConnectionProfile:
 
     def target(self) -> str:
         return f"{self.host}:{self.effective_port}"
+
+    def redacted(self) -> dict:
+        """Safe-to-display view: no secrets, presence instead of values."""
+        data = asdict(self)
+        data.pop("password")
+        data["has_password"] = bool(self.password)
+        data["extra"] = {
+            key: ("***" if key.lower() in SECRET_FIELDS and value else value)
+            for key, value in (self.extra or {}).items()
+        }
+        return data
 
 
 class ConnectionStore:
@@ -69,10 +82,16 @@ class ConnectionStore:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {"connections": [asdict(p) for p in self._profiles.values()]}
-        self.path.write_text(
-            json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        # 文件里可能有密码。
+        payload = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+        # 文件里可能有密码：先建 0600 的临时文件，再原子替换，避免明文窗口期。
+        tmp = self.path.with_name(f".{self.path.name}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(payload)
+            os.replace(tmp, self.path)
+        finally:
+            tmp.unlink(missing_ok=True)
         os.chmod(self.path, 0o600)
 
     def list(self, kind: str | None = None) -> list[ConnectionProfile]:

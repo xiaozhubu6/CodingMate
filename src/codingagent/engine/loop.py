@@ -39,7 +39,7 @@ from codingagent.models import (
 from codingagent.providers.base import Provider, ProviderError
 from codingagent.providers.cache import PromptCache
 from codingagent.providers.preflight import preflight
-from codingagent.security.policy import READ_ONLY, Decision, Policy
+from codingagent.security.policy import READ_ONLY, Decision, Policy, tool_is_read_only
 from codingagent.tools.base import ToolContext
 from codingagent.tools.registry import ToolRegistry
 
@@ -408,14 +408,15 @@ class Engine:
             sink.notice(f"hook 拒绝了 {call.name}：{hook.reason}")
             return f"hook 拒绝：{hook.reason}", True
 
-        if ctx.state.get("plan_mode") and not tool.read_only:
+        args = hook.updated_input if hook.updated_input is not None else call.arguments
+
+        if ctx.state.get("plan_mode") and not tool_is_read_only(tool, args):
             return (
                 "计划模式下不允许修改文件或执行命令。"
                 "先用只读工具把情况查清，再调用 ExitPlanMode 提交计划。",
                 True,
             )
 
-        args = hook.updated_input if hook.updated_input is not None else call.arguments
         decision = self.policy.authorize(tool, args)
         if decision.kind == "deny":
             sink.notice(f"已拒绝 {call.name}：{decision.reason}")

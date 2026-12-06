@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from codingagent.app.ops.ssh import SshSession
+from codingagent.app.ops.ssh import SshSession, command_kind
 from codingagent.app.ops.store import ConnectionProfile
 
 
@@ -111,3 +111,43 @@ def test_key_path_and_exec_requires_connection(fake_paramiko) -> None:
     session.close()
     with pytest.raises(RuntimeError):
         session.exec("ls")
+
+def test_command_kind_splits_read_from_write() -> None:
+    assert command_kind("ls -la /var/log") == "read"
+    assert command_kind("ps aux | grep nginx") == "read"
+    assert command_kind("systemctl status app") == "read"
+    assert command_kind("docker ps -a") == "read"
+    assert command_kind("journalctl -u app --no-pager") == "read"
+    assert command_kind("cd /srv && ls") == "read"
+
+    assert command_kind("systemctl restart app") == "write"
+    assert command_kind("docker rm web") == "write"
+    assert command_kind("journalctl --vacuum-time=1d") == "write"
+    assert command_kind("echo x > /tmp/f") == "write"
+    assert command_kind("find . -delete") == "write"
+    assert command_kind("curl -X POST http://x") == "write"
+    with pytest.raises(ValueError, match="为空"):
+        command_kind("   ")
+
+
+def test_exec_blocks_writes_without_allow_write(fake_paramiko) -> None:
+    session = SshSession(profile())
+    session.connect()
+    client = fake_paramiko.instances[-1]
+    seen = list(client.commands)
+
+    with pytest.raises(RuntimeError, match="改动远程主机"):
+        session.exec("systemctl restart app")
+    with pytest.raises(RuntimeError, match="安全策略拒绝"):
+        session.exec("sudo systemctl restart app")
+    assert client.commands == seen
+
+    assert session.exec("uptime")[0] == 0
+    assert session.exec("systemctl restart app", allow_write=True)[0] == 0
+    session.close()
+
+
+def test_warnings_surface_risky_shapes(fake_paramiko) -> None:
+    session = SshSession(profile())
+    assert session.warnings("kill -9 4242")
+    assert session.warnings("uptime") == []

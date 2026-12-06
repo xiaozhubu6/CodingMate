@@ -24,6 +24,20 @@ class AuthorizableTool(Protocol):
     def validate(self, args: dict[str, Any]) -> str | None: ...
 
 
+def tool_is_read_only(tool: Any, args: dict[str, Any] | None = None) -> bool:
+    """Whether running ``tool`` with ``args`` can change anything outside.
+
+    Most tools are statically one or the other. Tools that take a raw statement
+    (SQL, Redis command, remote shell) declare ``read_only_for(args)`` so a
+    ``SELECT`` runs silently while an ``UPDATE`` is still asked about.
+    """
+    if args is not None:
+        per_call = getattr(tool, "read_only_for", None)
+        if per_call is not None:
+            return bool(per_call(args))
+    return bool(getattr(tool, "read_only", False))
+
+
 @dataclass(frozen=True)
 class Decision:
     kind: DecisionKind
@@ -83,7 +97,7 @@ class Policy:
 
         if self.mode == FULL_ACCESS:
             return Decision("allow")
-        if tool.read_only:
+        if tool_is_read_only(tool, args):
             return Decision("allow")
         if self.mode == READ_ONLY:
             return Decision("deny", "只读模式不允许修改文件或执行命令")

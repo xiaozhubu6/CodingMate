@@ -13,6 +13,42 @@ SCAN_COUNT = 200
 PREVIEW_ITEMS = 500
 PREVIEW_CHARS = 10_000
 
+# 只读命令：可以直接跑。表里没有的一律当成写。
+READ_COMMANDS = frozenset(
+    {
+        "GET", "MGET", "GETRANGE", "STRLEN", "SUBSTR", "TTL", "PTTL", "EXPIRETIME",
+        "PEXPIRETIME", "TYPE", "EXISTS", "OBJECT", "BITCOUNT", "BITPOS",
+        "GETBIT", "SCAN", "HSCAN", "SSCAN", "ZSCAN", "HRANDFIELD", "SRANDFIELD",
+        "ZRANDMEMBER", "HGET", "HMGET", "HGETALL", "HKEYS", "HVALS", "HLEN",
+        "HEXISTS", "LINDEX", "LLEN", "LRANGE", "LPOS", "SMEMBERS", "SISMEMBER",
+        "SMISMEMBER", "SCARD", "SDIFF", "SINTER", "SUNION", "ZRANGE",
+        "ZRANGEBYSCORE", "ZRANGEBYLEX", "ZREVRANGE", "ZREVRANGEBYSCORE", "ZRANK",
+        "ZREVRANK", "ZCARD", "ZSCORE", "ZMSCORE", "ZCOUNT", "ZLEXCOUNT",
+        "GEOPOS", "GEODIST", "GEOHASH", "DBSIZE", "INFO", "XLEN", "XRANGE",
+        "XREVRANGE", "XINFO", "XPENDING", "XREAD",
+    }
+)
+
+# 永远拒绝：清库、停服务、阻塞事件循环，以及能绕过本白名单的脚本入口。
+DENIED_COMMANDS = frozenset(
+    {
+        "FLUSHALL", "FLUSHDB", "SHUTDOWN", "DEBUG", "KEYS", "RESTORE", "MIGRATE",
+        "SLAVEOF", "REPLICAOF", "EVAL", "EVALSHA", "EVAL_RO", "FCALL", "FCALL_RO",
+        "SCRIPT",
+    }
+)
+
+
+def command_kind(line: str) -> str:
+    """``"read"`` or ``"write"`` for a redis CLI line; unknown verbs are writes."""
+    parts = shlex.split(line)
+    if not parts:
+        raise ValueError("命令不能为空")
+    verb = parts[0].upper()
+    if verb in DENIED_COMMANDS:
+        raise ValueError(f"{verb} 不允许通过 agent 执行")
+    return "read" if verb in READ_COMMANDS else "write"
+
 
 def _format_result(value) -> str:
     if value is None:
@@ -131,11 +167,12 @@ class RedisSession:
         truncated = len(raw) > PREVIEW_CHARS
         return {"type": kind, "value": raw[:PREVIEW_CHARS], "truncated": truncated}
 
-    def execute(self, line: str) -> str:
+    def execute(self, line: str, *, allow_write: bool = False) -> str:
         client = self._require()
+        kind = command_kind(line)
+        if kind == "write" and not allow_write:
+            raise RuntimeError("该命令会改动数据，需先经批准再以 allow_write 执行")
         parts = shlex.split(line)
-        if not parts:
-            return ""
         result = client.execute_command(*parts)
         return _format_result(result)
 
