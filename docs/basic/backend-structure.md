@@ -59,6 +59,7 @@
 | 审批 | `POST /api/approvals/{id}/decide`，令牌 `GET/POST /api/approvals/tokens` 与 `revoke` |
 | 运行时 | `POST /api/tasks/{id}/stop`、`/api/workers/{id}/restart|terminate`、`/api/cron/{id}/delete` |
 | 工作区/沙箱 | `POST /api/workspace(/pick)`、`/api/permission-mode`、`GET+POST /api/sandbox` |
+| 运维连接 | `GET/POST /api/connections`、`PUT/DELETE /api/connections/{id}`、`POST /api/connections/test` 与 `/{id}/test`（试连失败返回 200 + `{ok:false}`，不抛 5xx） |
 | 浏览器 | `POST /api/browser/fetch`、`GET /api/browser/native`、`POST /api/browser/open` |
 | 模型 | `GET/PUT /api/model`、`PUT /api/model/key`、`POST /api/model/test` |
 | 事件 | `GET /api/events`（SSE）、`GET /ws/{path}`（WebSocket 代理） |

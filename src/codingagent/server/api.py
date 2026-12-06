@@ -26,6 +26,7 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
 from codingagent.app import git_ops
+from codingagent.app.ops.store import DEFAULT_PORTS, KINDS
 from codingagent.app.settings import CONFIG_DIR
 from codingagent.security import sandbox
 from codingagent.security.path_scope import PathEscape, resolve_in_workspace
@@ -135,6 +136,27 @@ class TokenGrantBody(BaseModel):
 
 class TokenRevokeBody(BaseModel):
     token: str
+
+
+class ConnectionBody(BaseModel):
+    kind: str
+    name: str
+    host: str = "localhost"
+    port: int = 0
+    username: str = ""
+    password: str = ""
+    database: str = ""
+    extra: dict[str, Any] = {}
+
+
+class ConnectionUpdateBody(BaseModel):
+    name: str | None = None
+    host: str | None = None
+    port: int | None = None
+    username: str | None = None
+    password: str | None = None
+    database: str | None = None
+    extra: dict[str, Any] | None = None
 
 
 EFFORTS = ("low", "medium", "high")
@@ -853,6 +875,126 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         c.settings.sandbox = body.enabled
         c.settings.save()
         return {"ok": True, "enabled": body.enabled, "available": True}
+
+    # -- ops connections ---------------------------------------------------
+
+    def _probe_connection(profile: Any) -> str:
+        """Open a short-lived session and return a human-readable detail."""
+        kind = profile.kind
+        if kind in ("mysql", "postgres"):
+            from codingagent.app.ops.database import DbSession
+
+            session = DbSession(profile)
+            session.connect()
+            try:
+                return f"{session.database} · {len(session.tables())} 张表"
+            finally:
+                session.close()
+        if kind == "redis":
+            from codingagent.app.ops.redis import RedisSession
+
+            session = RedisSession(profile)
+            session.connect()
+            try:
+                return f"redis {session.info().get('redis_version', '')}".strip()
+            finally:
+                session.close()
+        if kind == "es":
+            from codingagent.app.ops.es import EsSession
+
+            session = EsSession(profile)
+            session.connect()
+            try:
+                return f"集群状态 {session.health().get('status', 'unknown')}"
+            finally:
+                session.close()
+        from codingagent.app.ops.ssh import SshSession
+
+        session = SshSession(profile)
+        session.connect()
+        try:
+            code, out, _ = session.exec("echo ok")
+            return "shell 可用" if code == 0 and "ok" in out else "已连接"
+        finally:
+            session.close()
+
+    @app.get("/api/connections", dependencies=[auth])
+    async def connections_list(kind: str | None = None) -> dict[str, Any]:
+        store = bridge.controller.connections
+        return {
+            "connections": [p.redacted() for p in store.list(kind)],
+            "kinds": list(KINDS),
+            "default_ports": dict(DEFAULT_PORTS),
+        }
+
+    @app.post("/api/connections/test", dependencies=[auth])
+    async def connection_probe(body: ConnectionBody) -> dict[str, Any]:
+        # 保存前试连：构造临时 profile，不落盘。
+        from codingagent.app.ops.store import ConnectionProfile
+
+        profile = ConnectionProfile(
+            id="probe",
+            kind=body.kind,
+            name=body.name,
+            host=body.host,
+            port=body.port,
+            username=body.username,
+            password=body.password,
+            database=body.database,
+            extra=body.extra,
+        )
+        try:
+            detail = await asyncio.to_thread(_probe_connection, profile)
+        except Exception as exc:  # 连接错误原样反馈给表单
+            return {"ok": False, "error": str(exc)[:300]}
+        return {"ok": True, "detail": detail}
+
+    @app.post("/api/connections", dependencies=[auth])
+    async def connection_create(body: ConnectionBody) -> dict[str, Any]:
+        store = bridge.controller.connections
+        try:
+            profile = store.add(
+                body.kind,
+                body.name,
+                host=body.host,
+                port=body.port,
+                username=body.username,
+                password=body.password,
+                database=body.database,
+                extra=body.extra,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "connection": profile.redacted()}
+
+    @app.put("/api/connections/{connection_id}", dependencies=[auth])
+    async def connection_update(connection_id: str, body: ConnectionUpdateBody) -> dict[str, Any]:
+        store = bridge.controller.connections
+        if store.get(connection_id) is None:
+            raise HTTPException(status_code=404, detail="连接不存在")
+        fields = body.model_dump(exclude_none=True)
+        # 空密码表示"保持原密码不变"，避免表单回显的空值覆盖已存凭据。
+        if not fields.get("password"):
+            fields.pop("password", None)
+        profile = store.update(connection_id, **fields)
+        return {"ok": True, "connection": profile.redacted()}
+
+    @app.delete("/api/connections/{connection_id}", dependencies=[auth])
+    async def connection_delete(connection_id: str) -> dict[str, Any]:
+        if not bridge.controller.connections.delete(connection_id):
+            raise HTTPException(status_code=404, detail="连接不存在")
+        return {"ok": True}
+
+    @app.post("/api/connections/{connection_id}/test", dependencies=[auth])
+    async def connection_test_saved(connection_id: str) -> dict[str, Any]:
+        profile = bridge.controller.connections.get(connection_id)
+        if profile is None:
+            raise HTTPException(status_code=404, detail="连接不存在")
+        try:
+            detail = await asyncio.to_thread(_probe_connection, profile)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)[:300]}
+        return {"ok": True, "detail": detail}
 
     # -- built-in browser --------------------------------------------------
 

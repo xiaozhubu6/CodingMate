@@ -75,6 +75,10 @@ class StubController:
         self.store = FakeStore()
         self.applied_count = 0
         self.state: dict = {}
+        # 连接配置落到测试临时目录，不碰真实 ~/.codingagent。
+        from codingagent.app.ops.store import ConnectionStore
+
+        self.connections = ConnectionStore(workspace / "connections.json")
 
     def apply_settings(self, settings: object) -> None:
         self.applied_count += 1
@@ -657,3 +661,88 @@ def test_real_server_sse_roundtrip(workspace: Path) -> None:
         assert "turn_end" in types
 
     server.should_exit = True
+
+
+# -- 运维连接管理端点 -------------------------------------------------------
+
+def test_connections_require_auth(client) -> None:
+    c, _ = client
+    assert c.get("/api/connections").status_code == 401
+
+
+def test_connection_crud_and_redaction(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+
+    # 初始为空，但返回类型清单与默认端口。
+    r = c.get("/api/connections", headers=h)
+    assert r.status_code == 200
+    assert r.json()["connections"] == []
+    assert "redis" in r.json()["kinds"]
+    assert r.json()["default_ports"]["mysql"] == 3306
+
+    # 创建（含密码与 extra 密钥）。
+    r = c.post(
+        "/api/connections",
+        headers=h,
+        json={
+            "kind": "redis",
+            "name": "prod-redis",
+            "host": "10.0.3.22",
+            "port": 6379,
+            "password": "p@ss",
+            "extra": {"api_key": "abc123", "db": 0},
+        },
+    )
+    assert r.status_code == 200
+    created = r.json()["connection"]
+    cid = created["id"]
+    assert "password" not in created
+    assert created["has_password"] is True
+    assert created["extra"]["api_key"] == "***"
+    assert created["extra"]["db"] == 0
+
+    # 列表能查到且同样脱敏。
+    listed = c.get("/api/connections", headers=h).json()["connections"]
+    assert len(listed) == 1 and listed[0]["id"] == cid
+
+    # 按类型过滤。
+    assert c.get("/api/connections?kind=ssh", headers=h).json()["connections"] == []
+    assert len(c.get("/api/connections?kind=redis", headers=h).json()["connections"]) == 1
+
+    # 更新：空密码保持原密码，修改 host 生效。
+    r = c.put(f"/api/connections/{cid}", headers=h, json={"host": "10.0.3.99", "password": ""})
+    assert r.status_code == 200
+    assert r.json()["connection"]["host"] == "10.0.3.99"
+    assert r.json()["connection"]["has_password"] is True
+
+    # 更新不存在的 id。
+    assert c.put("/api/connections/nope", headers=h, json={"host": "x"}).status_code == 404
+
+    # 非法类型。
+    bad = c.post("/api/connections", headers=h, json={"kind": "oracle", "name": "x"})
+    assert bad.status_code == 400
+
+    # 删除。
+    assert c.delete(f"/api/connections/{cid}", headers=h).status_code == 200
+    assert c.delete(f"/api/connections/{cid}", headers=h).status_code == 404
+
+
+def test_connection_probe_failure_is_200_payload(client) -> None:
+    # 试连不可达目标不抛 5xx，而是结构化错误，供表单内联展示。
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    r = c.post(
+        "/api/connections/test",
+        headers=h,
+        json={"kind": "redis", "name": "probe", "host": "127.0.0.1", "port": 1},
+    )
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
+    assert r.json()["error"]
+
+
+def test_connection_test_saved_404(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    assert c.post("/api/connections/missing/test", headers=h).status_code == 404
