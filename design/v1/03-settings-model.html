@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>基础设施 Copilot · 设置 · 模型</title>
+<link rel="stylesheet" href="terminal.css" />
+</head>
+<body>
+<div class="app" style="position:relative">
+
+  <header class="topbar">
+    <span class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+    <span class="proj-name">payment-api</span>
+    <span class="proj-branch">⎇ main</span>
+    <span class="pill"><span class="k">model</span> <b>gpt-4o</b></span>
+    <span class="pill"><span class="k">perm</span> <b>工作区可写</b></span>
+    <span class="spacer"></span>
+    <span class="conn-lights">
+      <span class="conn"><i class="dot on"></i>mysql</span>
+      <span class="conn"><i class="dot on"></i>postgres</span>
+      <span class="conn"><i class="dot on"></i>redis</span>
+      <span class="conn"><i class="dot"></i>es</span>
+      <span class="conn"><i class="dot"></i>ssh</span>
+    </span>
+    <span class="pill">⌘K</span>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="btn-new">＋ 新会话</div>
+        <div class="side-search">⌕ 搜索会话…</div>
+      </div>
+      <div class="side-list">
+        <div class="side-label">今天</div>
+        <div class="session active"><span class="t">熔断改造 + p95 飙升排查</span><span class="m"><span>14:32</span><span>12 轮</span></span></div>
+        <div class="session"><span class="t">订单库慢查询巡检</span><span class="m"><span>11:08</span><span>7 轮</span></span></div>
+        <div class="side-label">昨天</div>
+        <div class="session"><span class="t">redis 热 key 分析</span><span class="m"><span>19:55</span><span>5 轮</span></span></div>
+      </div>
+      <div class="side-foot"><span>● 本地回环</span><span>v0.1</span></div>
+    </aside>
+
+    <main class="chat" style="filter:brightness(.85)">
+      <div class="stream"><p class="agent-text" style="color:var(--faint)">（对话流在遮罩下保持可见，设置为覆盖层而非独立页面）</p></div>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span>SSE <b style="color:var(--green)">已连接</b></span>
+    <span class="spacer"></span><span>tokens <b>14,076</b></span><span>本轮成本 <b>$0.0463</b></span>
+  </footer>
+
+  <!-- 设置覆盖层：模型 tab -->
+  <div class="overlay-mask">
+    <div class="modal">
+      <nav class="modal-nav">
+        <div class="item active">◈ 模型设置</div>
+        <div class="item">⛁ 运维连接</div>
+        <div class="item">🛡 权限与沙箱</div>
+        <div class="item">ℹ 关于</div>
+      </nav>
+      <section class="modal-main">
+        <div class="modal-title">模型设置</div>
+        <div class="modal-sub">单一 OpenAI 兼容协议 · 配置写入 ~/.codingagent/config.json（权限 0600）</div>
+
+        <div class="field">
+          <label>BASE_URL（任意兼容网关，留空走官方）</label>
+          <input class="input" value="https://dashscope.aliyuncs.com/compatible-mode/v1" />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>MODEL</label>
+            <input class="input" value="gpt-4o" />
+          </div>
+          <div class="field">
+            <label>推理强度 EFFORT</label>
+            <input class="input" value="high" />
+          </div>
+        </div>
+        <div class="field">
+          <label>API KEY（留空回退环境变量 OPENAI_API_KEY）</label>
+          <input class="input mono-key" value="sk-••••••••••••••••3fa9" />
+        </div>
+
+        <div class="field" style="display:flex;align-items:center;gap:12px">
+          <button class="btn-test">测试连接</button>
+          <span class="test-ok">✓ 连通正常 · 首 token 延迟 312ms · 上下文窗口 128k</span>
+        </div>
+
+        <div class="field">
+          <label>FALLBACK 模型链（失败按序自动切换）</label>
+          <input class="input" value="gpt-4o, claude-3-5-sonnet, qwen-max" />
+        </div>
+
+        <div class="switch-row">
+          <div><div class="sl">思考过程 thinking</div><div class="sd">流式展示 reasoning_content</div></div>
+          <div class="toggle on"></div>
+        </div>
+        <div class="switch-row">
+          <div><div class="sl">提示缓存 prompt cache</div><div class="sd">磁盘完成缓存（TTL），减少重复计费</div></div>
+          <div class="toggle"></div>
+        </div>
+        <div class="switch-row">
+          <div><div class="sl">遥测 telemetry</div><div class="sd">可选 JSONL 本地遥测，不外传</div></div>
+          <div class="toggle"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</body>
+</html>

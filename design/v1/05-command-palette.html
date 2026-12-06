@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>基础设施 Copilot · ⌘K 能力全景</title>
+<link rel="stylesheet" href="terminal.css" />
+</head>
+<body>
+<div class="app" style="position:relative">
+
+  <header class="topbar">
+    <span class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+    <span class="proj-name">payment-api</span>
+    <span class="proj-branch">⎇ main</span>
+    <span class="pill"><span class="k">model</span> <b>gpt-4o</b></span>
+    <span class="pill"><span class="k">perm</span> <b>工作区可写</b></span>
+    <span class="spacer"></span>
+    <span class="conn-lights">
+      <span class="conn"><i class="dot on"></i>mysql</span>
+      <span class="conn"><i class="dot on"></i>postgres</span>
+      <span class="conn"><i class="dot on"></i>redis</span>
+      <span class="conn"><i class="dot"></i>es</span>
+      <span class="conn"><i class="dot"></i>ssh</span>
+    </span>
+    <span class="pill" style="color:var(--accent);border-color:rgba(94,200,248,.5)">⌘K</span>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="btn-new">＋ 新会话</div>
+        <div class="side-search">⌕ 搜索会话…</div>
+      </div>
+      <div class="side-list">
+        <div class="side-label">今天</div>
+        <div class="session active"><span class="t">熔断改造 + p95 飙升排查</span><span class="m"><span>14:32</span><span>12 轮</span></span></div>
+        <div class="session"><span class="t">订单库慢查询巡检</span><span class="m"><span>11:08</span><span>7 轮</span></span></div>
+        <div class="side-label">昨天</div>
+        <div class="session"><span class="t">容器 OOM 重启复盘</span><span class="m"><span>16:20</span><span>9 轮</span></span></div>
+      </div>
+      <div class="side-foot"><span>● 本地回环</span><span>v0.1</span></div>
+    </aside>
+
+    <main class="chat" style="filter:brightness(.8)">
+      <div class="stream"><p class="agent-text" style="color:var(--faint)">（命令面板为覆盖层，不离开当前会话）</p></div>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span>SSE <b style="color:var(--green)">已连接</b></span>
+    <span class="spacer"></span><span>tokens <b>14,076</b></span><span>本轮成本 <b>$0.0463</b></span>
+  </footer>
+
+  <!-- ⌘K 命令面板：每个入口对应一个真实斜杠命令或引擎能力 -->
+  <div class="palette-mask">
+    <div class="palette">
+      <div class="palette-input">
+        <span class="prompt">⌘K</span>
+        <input placeholder="输入命令或搜索能力…（也可在输入框直接打 /）" />
+      </div>
+      <div class="palette-groups">
+
+        <div class="pgroup-label">会话与时间旅行</div>
+        <div class="pcmd sel">
+          <span class="ico">⑂</span><span class="nm">fork 当前会话</span><span class="ds">从这一分支点另开排查方向，原会话不动</span>
+          <span class="keys"><b>/fork</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">↶</span><span class="nm">rewind 回退 N 条</span><span class="ds">保留前 N 条消息分支出新会话</span>
+          <span class="keys"><b>/rewind</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">⇪</span><span class="nm">导出 / 共享 / 导入</span><span class="ds">Markdown 导出、JSONL 可移植共享包</span>
+          <span class="keys"><b>/export</b> <b>/share</b> <b>/import</b></span>
+        </div>
+
+        <div class="pgroup-label">Agent 模式与安全</div>
+        <div class="pcmd">
+          <span class="ico">▱</span><span class="nm">进入计划模式</span><span class="ds">强制只读，ExitPlanMode 提交计划待批准</span>
+          <span class="keys"><b>EnterPlanMode</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">🛡</span><span class="nm">权限模式</span><span class="ds">只读 / 工作区可写 / 全放行 + 工具级规则</span>
+          <span class="keys"><b>/permissions</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">▣</span><span class="nm">沙箱开关</span><span class="ds">macOS sandbox-exec，限制工作区外写入</span>
+          <span class="keys"><b>/api/sandbox</b></span>
+        </div>
+
+        <div class="pgroup-label">任务与编排</div>
+        <div class="pcmd">
+          <span class="ico">⚙</span><span class="nm">后台任务 / Worker / Team</span><span class="ds">查看运行时、重启或终止 Worker</span>
+          <span class="keys"><b>/api/runtime</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">⏱</span><span class="nm">cron 定时任务</span><span class="ds">创建与删除周期性 Agent 任务</span>
+          <span class="keys"><b>CronCreate</b></span>
+        </div>
+
+        <div class="pgroup-label">扩展与诊断</div>
+        <div class="pcmd">
+          <span class="ico">M</span><span class="nm">MCP 服务器</span><span class="ds">健康检查、逐服务器降级与重启</span>
+          <span class="keys"><b>/mcp</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">✦</span><span class="nm">技能 / 插件 / 记忆库</span><span class="ds">安装卸载、启用禁用、MEMORY 索引</span>
+          <span class="keys"><b>/skills</b> <b>/plugin</b> <b>/memory</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">⛁</span><span class="nm">运维连接设置</span><span class="ds">SSH/MySQL/PostgreSQL/Redis/ES 五类连接</span>
+          <span class="keys"><b>设置</b></span>
+        </div>
+        <div class="pcmd">
+          <span class="ico">✚</span><span class="nm">doctor 环境诊断 · 成本 · 上下文</span><span class="ds">连通性、token 占用与花费核查</span>
+          <span class="keys"><b>/doctor</b> <b>/cost</b> <b>/context</b></span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

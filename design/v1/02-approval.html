@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>基础设施 Copilot · 审批态</title>
+<link rel="stylesheet" href="terminal.css" />
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <span class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+    <span class="proj-name" title="/Users/me/projects/payment-api">payment-api</span>
+    <span class="proj-branch">⎇ main</span>
+    <span class="pill"><span class="k">model</span> <b>gpt-4o</b></span>
+    <span class="pill"><span class="k">perm</span> <b>工作区可写</b></span>
+    <span class="spacer"></span>
+    <span class="conn-lights">
+      <span class="conn"><i class="dot on"></i>mysql</span>
+      <span class="conn"><i class="dot on"></i>postgres</span>
+      <span class="conn"><i class="dot wait"></i>redis</span>
+      <span class="conn"><i class="dot"></i>es</span>
+      <span class="conn"><i class="dot"></i>ssh</span>
+    </span>
+    <span class="pill">⌘K</span>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="btn-new">＋ 新会话</div>
+        <div class="side-search">⌕ 搜索会话…</div>
+      </div>
+      <div class="side-list">
+        <div class="side-label">今天</div>
+        <div class="session active">
+          <span class="t">熔断改造 + p95 飙升排查</span>
+          <span class="m"><span>14:32</span><span style="color:var(--amber)">待审批</span></span>
+        </div>
+        <div class="session fork">
+          <span class="t">换方向：从连接池入手</span>
+          <span class="m"><span class="fork-tag">fork @ 14:41</span></span>
+        </div>
+        <div class="session">
+          <span class="t">订单库慢查询巡检</span>
+          <span class="m"><span>11:08</span><span>7 轮</span></span>
+        </div>
+        <div class="side-label">昨天</div>
+        <div class="session">
+          <span class="t">redis 热 key 分析</span>
+          <span class="m"><span>19:55</span><span>5 轮</span></span>
+        </div>
+        <div class="session">
+          <span class="t">容器 OOM 重启复盘</span>
+          <span class="m"><span>16:20</span><span>9 轮</span></span>
+        </div>
+      </div>
+      <div class="side-foot">
+        <span>● 本地回环 · 127.0.0.1</span>
+        <span>v0.1</span>
+      </div>
+    </aside>
+
+    <main class="chat">
+      <div class="stream">
+
+        <div class="block block-user">
+          <div class="meta">14:32 · 你</div>
+          <div class="prompt"><span class="sigil">&gt;</span>缓存击穿问题确认后，可以做必要的修复操作</div>
+        </div>
+
+        <div class="block">
+          <p class="agent-text">已定位根因：热 key <code>cart:hot:8821</code> 失效引发击穿。修复前我需要确认处置范围。</p>
+
+          <!-- AskUserQuestion 能力：Agent 主动提问 -->
+          <div class="ask-card">
+            <div class="q">◉ Agent 提问：修复策略选哪种？</div>
+            <div class="opts">
+              <button class="opt">只删错误缓存（推荐）</button>
+              <button class="opt">删缓存 + 预热</button>
+              <button class="opt">先不动，给我方案</button>
+            </div>
+          </div>
+
+          <!-- 已完成的只读诊断（折叠态） -->
+          <div class="tool">
+            <div class="tool-head">
+              <span class="status" style="color:var(--green)">✓</span>
+              <span class="name">OpsRedis</span>
+              <span class="target">prod-redis</span>
+              <span class="summary">SCAN + GET 定位热 key · cart:hot:8821</span>
+              <span class="right"><span class="tag read">只读</span><span class="tag dur">0.11s</span></span>
+            </div>
+          </div>
+
+          <!-- 审批卡：演示高潮 -->
+          <div class="approval">
+            <div class="approval-head">
+              <span class="warn-icon">⚠</span>
+              <span class="title">需要审批 · 写操作</span>
+              <span class="countdown">超时自动拒绝 · 09:41</span>
+            </div>
+            <div class="approval-reason">
+              <b>OpsRedis</b> 请求在 <b>prod-redis</b> 执行写命令。该操作会删除数据，不可撤销。
+            </div>
+            <div class="code-block"><span class="cmt"># 影响：当前 db 0 全部键（约 18,204 个）</span>
+FLUSHDB</div>
+            <div class="approval-actions">
+              <button class="btn primary">允许一次</button>
+              <button class="btn danger">拒绝</button>
+              <button class="btn link">▾ 记住授权（令牌）</button>
+              <span class="approval-note">引擎已暂停 · 决策后自动继续</span>
+            </div>
+          </div>
+
+          <!-- 策略命中条：安全体系深度展示 -->
+          <div class="tool" style="max-width:860px;margin-top:8px">
+            <div class="tool-head" style="height:30px">
+              <span class="status" style="color:var(--muted)">▦</span>
+              <span class="summary" style="color:var(--muted)">策略命中：redis 写命令 → ask（规则 #3）；本会话 SELECT/INFO/SCAN 等只读命令已自动放行 6 次</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <div class="composer-line"><span class="sigil" style="color:var(--amber)">⏸</span><span style="color:var(--muted)">等待你完成审批后继续…</span></div>
+          <div class="composer-foot">
+            <span class="composer-hints" style="margin-top:0">
+              <span><b>/</b> 斜杠命令</span><span><b>@</b> 引用文件</span><span><b>⏎</b> 发送</span>
+            </span>
+            <span class="spacer"></span>
+            <button class="stop-btn"><span class="square"></span>中断任务</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span style="color:var(--amber);display:inline-flex;gap:6px;align-items:center"><i class="dot wait"></i>等待审批 · 引擎阻塞中</span>
+    <span class="spacer"></span>
+    <span>SSE <b style="color:var(--green)">已连接</b></span>
+    <span>tokens <b>14,076</b></span>
+    <span>本轮成本 <b>$0.0463</b></span>
+    <span>沙箱 <b>关</b></span>
+  </footer>
+</div>
+</body>
+</html>

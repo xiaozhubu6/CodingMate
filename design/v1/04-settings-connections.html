@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>基础设施 Copilot · 设置 · 运维连接</title>
+<link rel="stylesheet" href="terminal.css" />
+</head>
+<body>
+<div class="app" style="position:relative">
+
+  <header class="topbar">
+    <span class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+    <span class="proj-name">payment-api</span>
+    <span class="proj-branch">⎇ main</span>
+    <span class="pill"><span class="k">model</span> <b>gpt-4o</b></span>
+    <span class="pill"><span class="k">perm</span> <b>工作区可写</b></span>
+    <span class="spacer"></span>
+    <span class="conn-lights">
+      <span class="conn"><i class="dot on"></i>mysql</span>
+      <span class="conn"><i class="dot on"></i>postgres</span>
+      <span class="conn"><i class="dot on"></i>redis</span>
+      <span class="conn"><i class="dot"></i>es</span>
+      <span class="conn"><i class="dot"></i>ssh</span>
+    </span>
+    <span class="pill">⌘K</span>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="btn-new">＋ 新会话</div>
+        <div class="side-search">⌕ 搜索会话…</div>
+      </div>
+      <div class="side-list">
+        <div class="side-label">今天</div>
+        <div class="session active"><span class="t">熔断改造 + p95 飙升排查</span><span class="m"><span>14:32</span><span>12 轮</span></span></div>
+        <div class="session"><span class="t">订单库慢查询巡检</span><span class="m"><span>11:08</span><span>7 轮</span></span></div>
+        <div class="side-label">昨天</div>
+        <div class="session"><span class="t">容器 OOM 重启复盘</span><span class="m"><span>16:20</span><span>9 轮</span></span></div>
+      </div>
+      <div class="side-foot"><span>● 本地回环</span><span>v0.1</span></div>
+    </aside>
+
+    <main class="chat" style="filter:brightness(.85)"></main>
+  </div>
+
+  <footer class="statusbar">
+    <span>SSE <b style="color:var(--green)">已连接</b></span>
+    <span class="spacer"></span><span>tokens <b>14,076</b></span><span>本轮成本 <b>$0.0463</b></span>
+  </footer>
+
+  <!-- 设置覆盖层：运维连接 tab -->
+  <div class="overlay-mask">
+    <div class="modal">
+      <nav class="modal-nav">
+        <div class="item">◈ 模型设置</div>
+        <div class="item active">⛁ 运维连接</div>
+        <div class="item">🛡 权限与沙箱</div>
+        <div class="item">ℹ 关于</div>
+      </nav>
+      <section class="modal-main">
+        <div class="modal-title">运维连接</div>
+        <div class="modal-sub">持久化于 ~/.codingagent/connections.json（0600），凭据回显自动打码；Agent 的 Ops* 工具与面板共用这些配置</div>
+
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
+          <button class="mini-btn accent">＋ 新建连接</button>
+        </div>
+
+        <table class="conn">
+          <tr><th>类型</th><th>名称</th><th>目标</th><th>凭据</th><th>状态</th><th></th></tr>
+          <tr>
+            <td class="kind">mysql</td><td>prod-mysql</td><td>10.0.3.21:3306/payment_db</td>
+            <td class="secret">••••••</td><td><span style="color:var(--green)">● 已连接</span></td>
+            <td style="text-align:right"><button class="mini-btn">测试</button> <button class="mini-btn">编辑</button></td>
+          </tr>
+          <tr>
+            <td class="kind">postgres</td><td>analytics-pg</td><td>10.0.3.34:5432/analytics</td>
+            <td class="secret">••••••</td><td><span style="color:var(--green)">● 已连接</span></td>
+            <td style="text-align:right"><button class="mini-btn">测试</button> <button class="mini-btn">编辑</button></td>
+          </tr>
+          <tr>
+            <td class="kind">redis</td><td>prod-redis</td><td>10.0.3.22:6379 db0</td>
+            <td class="secret">••••••</td><td><span style="color:var(--green)">● 已连接</span></td>
+            <td style="text-align:right"><button class="mini-btn">测试</button> <button class="mini-btn">编辑</button></td>
+          </tr>
+          <tr>
+            <td class="kind">es</td><td>logs-es</td><td>10.0.4.10:9200</td>
+            <td class="secret">无密码</td><td><span style="color:var(--faint)">○ 未连接</span></td>
+            <td style="text-align:right"><button class="mini-btn">测试</button> <button class="mini-btn">编辑</button></td>
+          </tr>
+          <tr>
+            <td class="kind">ssh</td><td>bastion</td><td>bastion.internal:22 · key</td>
+            <td class="secret">私钥已存</td><td><span style="color:var(--faint)">○ 未连接</span></td>
+            <td style="text-align:right"><button class="mini-btn">测试</button> <button class="mini-btn">编辑</button></td>
+          </tr>
+        </table>
+
+        <div class="modal-sub" style="margin-top:18px;margin-bottom:0">
+          Docker 不在此配置：直接使用本机 daemon，或通过环境变量 <span style="color:var(--accent)">DOCKER_HOST</span> 指定远端。
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</body>
+</html>
