@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { app } from '../stores/app'
+import { openSettings } from '../stores/settings'
 
 const projectName = computed(() => app.state?.workspace.split('/').filter(Boolean).pop() ?? '—')
 const permLabel: Record<string, string> = {
@@ -34,6 +35,10 @@ const permLabel: Record<string, string> = {
       />
       {{ app.sseConnected ? 'SSE 已连接' : 'SSE 断开' }}
     </span>
-    <span class="inline-flex items-center h-[22px] px-2 rounded border border-line-strong bg-surface-2 text-muted text-[11.5px]">⌘K</span>
+    <button
+      class="inline-flex items-center justify-center w-[26px] h-[26px] rounded text-muted border border-transparent hover:text-ink hover:bg-surface-2 hover:border-line"
+      title="设置（⌘,）"
+      @click="openSettings()"
+    >⚙</button>
   </header>
 </template>

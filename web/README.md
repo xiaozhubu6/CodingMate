@@ -8,6 +8,7 @@ Vue 3 + TypeScript + Vite + Tailwind CSS。构建产物是纯静态文件，直�
 npm install
 npm run dev      # 5173 端口，/api、/ws 代理到 127.0.0.1:8765 的后端
 npm run build    # 类型检查 + 构建，产物落到 ../src/codingagent/server/web/
+npm run test     # vitest 纯函数单测（历史回放映射等）
 npm run preview
 ```
 
@@ -28,8 +29,17 @@ src/
 │   ├── ChatStream.vue      # 聊天流、输入区、贴底滚动、审批吸顶提示
 │   ├── ToolCard.vue        # 工具调用卡（默认折叠，进行中自动展开）
 │   ├── ApprovalCard.vue    # 审批卡（10 分钟倒计时，once/session/always/deny）
+│   ├── SettingsModal.vue   # 设置弹窗（⌘, 打开，Esc 关闭，四 tab）
+│   ├── ModelPanel.vue      # 模型/网关/key 配置与连通性测试
+│   ├── ConnectionsPanel.vue # 五类运维连接列表与增删改、已存连接试连
+│   ├── ConnectionForm.vue  # 连接表单（保存前试连，编辑时空密码保持原值）
+│   ├── PermissionsPanel.vue # 三档权限模式 + macOS 沙箱开关
 │   └── StatusBar.vue       # 运行态/SSE/token/沙箱
-└── App.vue         # 启动引导、鉴权失败态、全局错误提示
+├── stores/
+│   ├── app.ts              # 聊天/会话/运行态，SSE 事件归并
+│   ├── settings.ts         # 设置弹窗开关与当前 tab
+│   └── connections.ts      # 连接配置与试连状态
+└── App.vue         # 启动引导、鉴权失败态、全局错误提示、快捷键
 ```
 
 ## 契约要点
@@ -39,3 +49,5 @@ src/
 - 同一时刻只允许一个 turn，重复发送后端返回 409。
 - 审批决策值：`once` / `session` / `always` / `deny`；服务端 600 秒无决策自动 deny。
 - 工具卡的只读/写标签是前端静态分类；Ops 工具的只读由后端按参数动态判定，以审批卡为准。
+- 切换会话会经 `/api/sessions/{id}` 拉取历史 block，由 `lib/history.ts` 配对 tool_use/tool_result 回放为工具卡。
+- 连接试连失败不抛 HTTP 错误，返回 `{ok:false,error}` 供表单内联展示；编辑连接时空密码表示保持原密码。

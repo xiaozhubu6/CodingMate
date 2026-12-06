@@ -1,4 +1,12 @@
-import type { ModelInfo, SessionMeta, StateInfo } from './types'
+import type {
+  ConnectionDraft,
+  ConnectionProfile,
+  ModelInfo,
+  ProbeResult,
+  SessionDetail,
+  SessionMeta,
+  StateInfo,
+} from './types'
 
 // 令牌只保存在内存，来自入口 URL 的 ?token=；不落 localStorage。
 let token = new URLSearchParams(location.search).get('token') ?? ''
@@ -46,6 +54,7 @@ export const api = {
   state: () => request<StateInfo>('/api/state'),
   model: () => request<ModelInfo>('/api/model'),
   sessions: () => request<{ sessions: SessionMeta[] }>('/api/sessions'),
+  sessionDetail: (id: string) => request<SessionDetail>(`/api/sessions/${id}`),
   newSession: () => request<{ id: string }>('/api/sessions', { method: 'POST' }),
   loadSession: (id: string) => request<{ ok: boolean }>(`/api/sessions/${id}/load`, { method: 'POST' }),
   deleteSession: (id: string) =>
@@ -61,4 +70,47 @@ export const api = {
     }),
   runtime: () =>
     request<{ tasks: unknown[]; workers: unknown[]; cron: unknown[]; teams: unknown[] }>('/api/runtime'),
+  setModel: (patch: { model?: string; effort?: string }) =>
+    request<{ ok: boolean; resolved_model: string }>('/api/model', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+  setModelKey: (patch: { api_key?: string; base_url?: string; model?: string; effort?: string }) =>
+    request<{ ok: boolean; key_configured: boolean; resolved_model: string }>('/api/model/key', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+  testModel: (patch: { model?: string; api_key?: string; base_url?: string }) =>
+    request<{ ok: boolean; latency_ms?: number; reply?: string; error?: string }>('/api/model/test', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    }),
+  setPermissionMode: (mode: string) =>
+    request<{ ok: boolean }>('/api/permission-mode', { method: 'POST', body: JSON.stringify({ decision: mode }) }),
+  getSandbox: () => request<{ enabled: boolean; available: boolean }>('/api/sandbox'),
+  setSandbox: (enabled: boolean) =>
+    request<{ ok: boolean; enabled: boolean; available: boolean }>('/api/sandbox', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
+  connections: () =>
+    request<{ connections: ConnectionProfile[]; kinds: string[]; default_ports: Record<string, number> }>(
+      '/api/connections',
+    ),
+  createConnection: (draft: ConnectionDraft) =>
+    request<{ ok: boolean; connection: ConnectionProfile }>('/api/connections', {
+      method: 'POST',
+      body: JSON.stringify(draft),
+    }),
+  updateConnection: (id: string, patch: Partial<ConnectionDraft>) =>
+    request<{ ok: boolean; connection: ConnectionProfile }>(`/api/connections/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+  deleteConnection: (id: string) =>
+    request<{ ok: boolean }>(`/api/connections/${id}`, { method: 'DELETE' }),
+  probeConnection: (draft: ConnectionDraft) =>
+    request<ProbeResult>('/api/connections/test', { method: 'POST', body: JSON.stringify(draft) }),
+  testSavedConnection: (id: string) =>
+    request<ProbeResult>(`/api/connections/${id}/test`, { method: 'POST' }),
 }

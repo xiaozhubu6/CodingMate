@@ -1,12 +1,27 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import { app, bootstrap } from './stores/app'
+import { closeSettings, openSettings, settingsUi } from './stores/settings'
 import TopBar from './components/TopBar.vue'
 import SessionSidebar from './components/SessionSidebar.vue'
 import ChatStream from './components/ChatStream.vue'
 import StatusBar from './components/StatusBar.vue'
+import SettingsModal from './components/SettingsModal.vue'
 
-onMounted(bootstrap)
+onMounted(() => {
+  bootstrap()
+  window.addEventListener('keydown', onKeydown)
+})
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+
+function onKeydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+    e.preventDefault()
+    openSettings()
+  } else if (e.key === 'Escape' && settingsUi.open) {
+    closeSettings()
+  }
+}
 </script>
 
 <template>
@@ -33,6 +48,7 @@ onMounted(bootstrap)
         <ChatStream />
       </div>
       <StatusBar />
+      <SettingsModal />
       <transition name="fade">
         <div v-if="app.globalError" class="fixed bottom-10 right-6 z-50 max-w-sm rounded-md border border-danger/40 bg-surface px-4 py-2.5 text-xs text-danger shadow-lg">
           {{ app.globalError }}

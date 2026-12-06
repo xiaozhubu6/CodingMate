@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { api, ApiError, getToken } from '../lib/api'
+import { hydrateHistory } from '../lib/history'
 import { connectEvents } from '../lib/sse'
 import type { ChatItem, ModelInfo, SessionMeta, StateInfo, StreamEvent } from '../lib/types'
 
@@ -131,6 +132,15 @@ async function refreshSessions() {
 
 let disconnect: (() => void) | null = null
 
+async function loadHistory(sessionId: string): Promise<ChatItem[]> {
+  try {
+    const detail = await api.sessionDetail(sessionId)
+    return hydrateHistory(detail.messages ?? [])
+  } catch {
+    return []
+  }
+}
+
 export async function bootstrap(): Promise<void> {
   if (!getToken()) {
     app.authError = '入口缺少 token，请从桌面应用重新打开。'
@@ -145,6 +155,7 @@ export async function bootstrap(): Promise<void> {
     app.currentSessionId = state.session_id
     app.running = state.running
     app.ready = true
+    app.items = await loadHistory(state.session_id)
     disconnect = connectEvents(
       handleEvent,
       (connected) => (app.sseConnected = connected),
@@ -208,9 +219,8 @@ export async function selectSession(id: string): Promise<void> {
   if (id === app.currentSessionId || app.running) return
   await api.loadSession(id)
   app.currentSessionId = id
-  app.items = []
   if (app.state) app.state.session_id = id
-  // V1 不回放历史消息块，仅切换会话上下文；历史浏览在后续迭代补。
+  app.items = await loadHistory(id)
   await refreshSessions()
 }
 
@@ -218,8 +228,8 @@ export async function removeSession(id: string): Promise<void> {
   const res = await api.deleteSession(id)
   if (id === app.currentSessionId) {
     app.currentSessionId = res.current_id
-    app.items = []
     if (app.state) app.state.session_id = res.current_id
+    app.items = await loadHistory(res.current_id)
   }
   await refreshSessions()
 }
@@ -227,8 +237,8 @@ export async function removeSession(id: string): Promise<void> {
 export async function forkCurrent(): Promise<void> {
   if (!app.currentSessionId || app.running) return
   const forked = await api.fork(app.currentSessionId)
-  app.items = []
   app.currentSessionId = forked.id
   if (app.state) app.state.session_id = forked.id
+  app.items = await loadHistory(forked.id)
   await refreshSessions()
 }

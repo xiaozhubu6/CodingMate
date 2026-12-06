@@ -76,3 +76,57 @@ export interface ChatItem {
 }
 
 export type Decision = 'once' | 'session' | 'always' | 'deny'
+
+// 会话历史中的 block，形状对应后端 models.Block 的序列化结果。
+export interface HistoryBlock {
+  type: 'text' | 'thinking' | 'tool_use' | 'tool_result' | 'image' | 'document'
+  text?: string
+  thinking?: string
+  id?: string
+  name?: string
+  input?: Record<string, unknown>
+  content?: string
+  is_error?: boolean
+  media_type?: string
+}
+
+export interface HistoryMessage {
+  role: 'user' | 'assistant'
+  blocks: HistoryBlock[]
+}
+
+export interface SessionDetail {
+  id: string
+  title: string
+  messages: HistoryMessage[]
+}
+
+// 连接 profile 的脱敏视图（后端 ConnectionProfile.redacted）。
+export interface ConnectionProfile {
+  id: string
+  kind: 'ssh' | 'mysql' | 'postgres' | 'redis' | 'es'
+  name: string
+  host: string
+  port: number
+  username: string
+  database: string
+  extra: Record<string, unknown>
+  has_password: boolean
+}
+
+export interface ConnectionDraft {
+  kind: string
+  name: string
+  host: string
+  port: number
+  username: string
+  password: string
+  database: string
+  extra: Record<string, unknown>
+}
+
+export interface ProbeResult {
+  ok: boolean
+  detail?: string
+  error?: string
+}
