@@ -148,12 +148,12 @@ async function remove(p: ModelProfile) {
     <!-- 表单 -->
     <div v-if="showForm" class="rounded-md border border-line-strong bg-bg p-4 mt-3">
       <div class="text-ink-strong text-[13px] font-semibold mb-3">{{ editingId ? '编辑档案' : '新建档案' }}</div>
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="fld"><label>档案名称</label><input v-model="form.name" placeholder="火山方舟" class="ctl" /></div>
         <div class="fld"><label>模型名 MODEL</label><input v-model="form.model" placeholder="ark-code-latest" class="ctl" /></div>
       </div>
       <div class="fld mt-3"><label>BASE URL（留空走默认）</label><input v-model="form.base_url" placeholder="https://api.openai.com/v1" class="ctl" /></div>
-      <div class="grid grid-cols-2 gap-3 mt-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
         <div class="fld">
           <label>API KEY{{ editingId ? '（留空保持不变）' : '' }}</label>
           <input v-model="form.api_key" type="password" placeholder="sk-…" class="ctl" />

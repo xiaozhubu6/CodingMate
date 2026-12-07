@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { ChatItem } from '../lib/types'
+import Icon from './Icon.vue'
 
 const props = defineProps<{ item: ChatItem }>()
 // 进行中的卡自动展开以便看实时输出；一旦完成自动折叠成单行。
@@ -42,32 +43,46 @@ const readOnly = computed(() => !props.item.isError && !['Edit', 'Write', 'Bash'
 </script>
 
 <template>
-  <div class="rounded-md border border-line bg-surface max-w-[860px] mb-1.5">
-    <button class="w-full h-[34px] px-3 flex items-center gap-2.5 font-mono text-xs text-left" @click="toggle">
-      <span class="w-3.5 text-center" :class="item.done ? (item.isError ? 'text-danger' : 'text-ok') : 'text-accent dot-run'">
-        {{ item.done ? (item.isError ? '✕' : '✓') : '◉' }}
+  <div class="rounded-lg border border-line bg-surface mb-1.5 overflow-hidden transition-colors" :class="open ? 'border-line-strong' : 'hover:border-line-strong/80'">
+    <button
+      class="w-full min-h-[38px] px-3 py-1.5 flex items-center gap-2 font-mono text-xs text-left"
+      :aria-expanded="open"
+      @click="toggle"
+    >
+      <span
+        class="w-[18px] h-[18px] rounded-full grid place-items-center shrink-0"
+        :class="item.done
+          ? item.isError ? 'text-danger bg-danger/10' : 'text-ok bg-ok/10'
+          : 'text-accent bg-accent/10 dot-run'"
+      >
+        <Icon :name="item.done ? (item.isError ? 'x' : 'check') : 'activity'" :size="11" :stroke-width="2.2" />
       </span>
-      <span class="text-accent font-semibold">{{ item.name }}</span>
-      <span class="text-muted">{{ target }}</span>
-      <span class="flex-1 truncate text-[11.5px] text-ink">{{ summary }}</span>
-      <span v-if="item.done" class="font-mono text-[10.5px] px-1.5 py-0.5 rounded border"
+      <span class="text-accent font-semibold shrink-0 text-[11.5px]">{{ item.name }}</span>
+      <span class="text-muted hidden md:inline truncate max-w-[150px]">{{ target }}</span>
+      <span class="flex-1 min-w-0 truncate text-[11px] text-muted">{{ summary }}</span>
+      <span
+        v-if="item.done"
+        class="font-mono text-[10px] px-1.5 py-0.5 rounded border shrink-0"
         :class="item.isError
-          ? 'text-danger border-danger/40 bg-red-500/10'
+          ? 'text-danger border-danger/40 bg-danger/10'
           : readOnly
             ? 'text-ok border-ok/35 bg-ok/10'
-            : 'text-warn border-warn/40 bg-warn/10'">
+            : 'text-warn border-warn/40 bg-warn/10'"
+      >
         {{ item.isError ? '错误' : readOnly ? '只读' : '写' }}
       </span>
-      <span class="text-faint text-[10px]">{{ open ? '▾' : '▸' }}</span>
+      <span class="text-faint shrink-0 transition-transform" :class="open ? 'rotate-180' : ''">
+        <Icon name="chevron-down" :size="13" />
+      </span>
     </button>
 
-    <div v-if="open" class="border-t border-line bg-bg rounded-b-md px-3.5 py-2.5">
-      <div class="font-mono text-[11.5px] text-faint mb-1.5">参数</div>
-      <pre class="font-mono text-[11.5px] text-ink whitespace-pre-wrap break-all">{{ JSON.stringify(item.args, null, 2) }}</pre>
+    <div v-if="open" class="border-t border-line bg-bg/60 px-3.5 py-3">
+      <div class="font-mono text-[10.5px] uppercase tracking-wider text-faint mb-1.5">参数</div>
+      <pre class="font-mono text-[11.5px] leading-5 text-ink whitespace-pre-wrap break-all">{{ JSON.stringify(item.args, null, 2) }}</pre>
       <template v-if="item.done">
-        <div class="font-mono text-[10.5px] text-faint mt-2.5 mb-1.5">结果</div>
+        <div class="font-mono text-[10.5px] uppercase tracking-wider text-faint mt-3 mb-1.5">结果</div>
         <pre
-          class="font-mono text-[11.5px] whitespace-pre-wrap break-all max-h-72 overflow-y-auto"
+          class="font-mono text-[11.5px] leading-5 whitespace-pre-wrap break-all max-h-72 overflow-y-auto"
           :class="item.isError ? 'text-danger' : 'text-muted'"
         >{{ item.output }}</pre>
       </template>

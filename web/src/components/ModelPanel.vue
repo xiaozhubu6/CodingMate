@@ -70,7 +70,7 @@ async function save() {
       <label>BASE URL（留空走官方端点）</label>
       <input v-model="form.base_url" placeholder="https://api.openai.com/v1" class="ctl font-mono" />
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div class="field">
         <label>MODEL</label>
         <input v-model="form.model" class="ctl font-mono" />

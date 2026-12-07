@@ -13,8 +13,8 @@
   --c-border-strong: 45 52 64;
   --c-text: 215 220 227;
   --c-text-strong: 240 243 247;
-  --c-muted: 130 139 151;
-  --c-faint: 90 98 110;
+  --c-muted: 146 155 168;
+  --c-faint: 112 121 134;
   --c-accent: 94 200 248;
   --c-green: 63 185 80;
   --c-amber: 210 153 34;
@@ -54,10 +54,47 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 13.5px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   margin: 0;
+}
+
+::selection {
+  background: rgb(var(--c-accent) / 0.24);
+  color: var(--text-strong);
+}
+
+button,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled),
+[role='button'] {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--c-accent) / 0.55);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .icon-button {
+    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-line hover:bg-surface-2 hover:text-ink-strong disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  .pill-button {
+    @apply inline-flex h-6 items-center gap-1.5 rounded-md border border-line bg-surface-2/70 px-2 text-[11px] text-muted transition-colors hover:border-line-strong hover:text-ink;
+  }
+}
+
+.chat-surface {
+  background:
+    radial-gradient(1100px 520px at 50% -240px, rgb(var(--c-accent) / 0.055), transparent 68%),
+    var(--bg);
 }
 
 @keyframes pulse-dot {
@@ -78,15 +115,61 @@ body {
 }
 
 ::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 5px;
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 7px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--faint);
+  background-clip: padding-box;
+  border: 2px solid transparent;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.message-in {
+  animation: message-in 0.22s ease-out both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.pop-in {
+  animation: pop-in 0.16s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ---------- 亮色主题 ---------- */
@@ -99,8 +182,8 @@ body {
   --c-border-strong: 194 202 212;
   --c-text: 31 39 51;
   --c-text-strong: 13 20 32;
-  --c-muted: 91 102 117;
-  --c-faint: 138 148 163;
+  --c-muted: 82 94 110;
+  --c-faint: 112 124 140;
   --c-accent: 14 127 196;
   --c-green: 26 127 55;
   --c-amber: 176 111 0;
@@ -111,8 +194,8 @@ body {
 /* ---------- Markdown 正文排版（双主题） ---------- */
 .md-body {
   color: var(--text);
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 13.5px;
+  line-height: 1.7;
   word-break: break-word;
 }
 .md-body > *:first-child { margin-top: 0; }
