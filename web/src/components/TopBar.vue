@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { app } from '../stores/app'
 import { openSettings } from '../stores/settings'
+import { openPalette } from '../stores/palette'
 import { themeUi, toggleTheme } from '../stores/theme'
 
 const projectName = computed(() => app.state?.workspace.split('/').filter(Boolean).pop() ?? '—')
@@ -36,6 +37,11 @@ const permLabel: Record<string, string> = {
       />
       {{ app.sseConnected ? 'SSE 已连接' : 'SSE 断开' }}
     </span>
+    <button
+      class="inline-flex items-center justify-center h-[26px] min-w-[26px] px-1.5 rounded font-mono text-[11px] text-muted border border-transparent hover:text-ink hover:bg-surface-2 hover:border-line"
+      title="命令面板（⌘K）"
+      @click="openPalette()"
+    >⌘K</button>
     <button
       class="inline-flex items-center justify-center w-[26px] h-[26px] rounded text-muted border border-transparent hover:text-ink hover:bg-surface-2 hover:border-line"
       :title="themeUi.theme === 'dark' ? '切换到亮色主题' : '切换到深色主题'"

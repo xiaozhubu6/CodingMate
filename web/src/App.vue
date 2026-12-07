@@ -2,11 +2,13 @@
 import { onMounted, onUnmounted } from 'vue'
 import { app, bootstrap } from './stores/app'
 import { closeSettings, openSettings, settingsUi } from './stores/settings'
+import { closePalette, paletteUi, togglePalette } from './stores/palette'
 import TopBar from './components/TopBar.vue'
 import SessionSidebar from './components/SessionSidebar.vue'
 import ChatStream from './components/ChatStream.vue'
 import StatusBar from './components/StatusBar.vue'
 import SettingsModal from './components/SettingsModal.vue'
+import CommandPalette from './components/CommandPalette.vue'
 
 onMounted(() => {
   bootstrap()
@@ -15,11 +17,15 @@ onMounted(() => {
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 function onKeydown(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    togglePalette()
+  } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
     e.preventDefault()
     openSettings()
-  } else if (e.key === 'Escape' && settingsUi.open) {
-    closeSettings()
+  } else if (e.key === 'Escape') {
+    if (paletteUi.open) closePalette()
+    else if (settingsUi.open) closeSettings()
   }
 }
 </script>
@@ -49,6 +55,7 @@ function onKeydown(e: KeyboardEvent) {
       </div>
       <StatusBar />
       <SettingsModal />
+      <CommandPalette />
       <transition name="fade">
         <div v-if="app.globalError" class="fixed bottom-10 right-6 z-50 max-w-sm rounded-md border border-danger/40 bg-surface px-4 py-2.5 text-xs text-danger shadow-lg">
           {{ app.globalError }}
