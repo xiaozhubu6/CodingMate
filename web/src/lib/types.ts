@@ -130,3 +130,36 @@ export interface ProbeResult {
   detail?: string
   error?: string
 }
+
+export interface ModelProfile {
+  id: string
+  name: string
+  model: string
+  base_url: string
+  effort: string
+  has_key: boolean
+}
+
+export interface McpServer {
+  name: string
+  transport: 'http' | 'stdio' | string
+  url: string
+  command: string
+  args: string[]
+  status: string
+}
+
+export interface SkillInfo {
+  name: string
+  description: string
+  path: string
+  body?: string
+}
+
+export interface CompactResult {
+  ok: boolean
+  before_tokens: number
+  after_tokens: number
+  trimmed_tool_results: number
+  summarized: boolean
+}

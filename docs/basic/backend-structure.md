@@ -61,7 +61,9 @@
 | 工作区/沙箱 | `POST /api/workspace(/pick)`、`/api/permission-mode`、`GET+POST /api/sandbox` |
 | 运维连接 | `GET/POST /api/connections`、`PUT/DELETE /api/connections/{id}`、`POST /api/connections/test` 与 `/{id}/test`（试连失败返回 200 + `{ok:false}`，不抛 5xx） |
 | 浏览器 | `POST /api/browser/fetch`、`GET /api/browser/native`、`POST /api/browser/open` |
-| 模型 | `GET/PUT /api/model`、`PUT /api/model/key`、`POST /api/model/test` |
+| 模型 | `GET/PUT /api/model`、`PUT /api/model/key`、`POST /api/model/test`、`GET/POST/PUT/DELETE /api/model-profiles` 与 `/{id}/activate`（多档案，各自独立网关/密钥） |
+| 扩展能力 | `GET/POST/DELETE /api/mcp` 与 `/{name}/restart`（写全局 mcp.json 后自动重载工具注册表）、`GET /api/skills`、`GET/DELETE /api/skills/{name}`、`POST /api/skills/install` |
+| 会话压缩 | `GET /api/session/tokens`（本地估算不耗 token）、`POST /api/session/compact`（先裁旧工具输出，超阈值再模型摘要） |
 | 事件 | `GET /api/events`（SSE）、`GET /ws/{path}`（WebSocket 代理） |
 | 静态 | `GET /`（入口页，纯静态返回 `index.html`，不做文件名改写或页面注入）、`GET /{path}`（受控静态文件，路径逃逸返回 404） |
 

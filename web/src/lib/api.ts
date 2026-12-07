@@ -1,12 +1,16 @@
 import type {
   ConnectionDraft,
   ConnectionProfile,
+  McpServer,
   ModelInfo,
+  ModelProfile,
   ProbeResult,
   SessionDetail,
   SessionMeta,
+  SkillInfo,
   StateInfo,
 } from './types'
+import type { CompactResult } from './types'
 
 // 令牌只保存在内存，来自入口 URL 的 ?token=；不落 localStorage。
 let token = new URLSearchParams(location.search).get('token') ?? ''
@@ -121,4 +125,41 @@ export const api = {
     request<ProbeResult>('/api/connections/test', { method: 'POST', body: JSON.stringify(draft) }),
   testSavedConnection: (id: string) =>
     request<ProbeResult>(`/api/connections/${id}/test`, { method: 'POST' }),
+
+  // 模型档案
+  modelProfiles: () => request<{ profiles: ModelProfile[]; active_id: string }>('/api/model-profiles'),
+  createModelProfile: (data: Partial<ModelProfile> & { name: string; model: string }) =>
+    request<{ ok: boolean; profile: ModelProfile }>('/api/model-profiles', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateModelProfile: (id: string, patch: Record<string, unknown>) =>
+    request<{ ok: boolean; profile: ModelProfile }>(`/api/model-profiles/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+  deleteModelProfile: (id: string) =>
+    request<{ ok: boolean }>(`/api/model-profiles/${id}`, { method: 'DELETE' }),
+  activateModelProfile: (id: string) =>
+    request<{ ok: boolean; resolved_model: string }>(`/api/model-profiles/${id}/activate`, { method: 'POST' }),
+
+  // MCP
+  mcpList: () => request<{ servers: McpServer[]; problems: string[] }>('/api/mcp'),
+  mcpAdd: (name: string, config: Record<string, unknown>) =>
+    request<{ ok: boolean }>('/api/mcp', { method: 'POST', body: JSON.stringify({ name, config }) }),
+  mcpDelete: (name: string) => request<{ ok: boolean }>(`/api/mcp/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  mcpRestart: (name: string) =>
+    request<Record<string, unknown>>(`/api/mcp/${encodeURIComponent(name)}/restart`, { method: 'POST' }),
+
+  // Skills
+  skillsList: () => request<{ skills: SkillInfo[] }>('/api/skills'),
+  skillDetail: (name: string) => request<SkillInfo>(`/api/skills/${encodeURIComponent(name)}`),
+  skillInstall: (source: string) =>
+    request<{ ok: boolean }>('/api/skills/install', { method: 'POST', body: JSON.stringify({ source }) }),
+  skillUninstall: (name: string) =>
+    request<{ ok: boolean }>(`/api/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+
+  // 压缩
+  sessionTokens: () => request<{ tokens: number }>('/api/session/tokens'),
+  compactSession: () => request<CompactResult>('/api/session/compact', { method: 'POST' }),
 }

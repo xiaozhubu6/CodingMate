@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 
-export type SettingsTab = 'model' | 'connections' | 'permissions' | 'about'
+export type SettingsTab = 'models' | 'model' | 'connections' | 'mcp' | 'skills' | 'permissions' | 'about'
 
 interface SettingsUi {
   open: boolean
@@ -9,10 +9,10 @@ interface SettingsUi {
 
 export const settingsUi = reactive<SettingsUi>({
   open: false,
-  tab: 'model',
+  tab: 'models',
 })
 
-export function openSettings(tab: SettingsTab = 'model'): void {
+export function openSettings(tab: SettingsTab = 'models'): void {
   settingsUi.tab = tab
   settingsUi.open = true
 }

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<title>对话式布局 · 深色</title>
+<link rel="stylesheet" href="conversation.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <span class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+    <span class="proj">payment-api</span>
+    <span class="branch">⎇ main</span>
+    <span class="pill"><span class="k">model</span> <b>ark-code-latest</b></span>
+    <span class="pill"><span class="k">perm</span> <b>工作区可写</b></span>
+    <span class="spacer"></span>
+    <span class="sse"><i class="dot"></i>SSE 已连接</span>
+    <span class="icon-btn">☾</span>
+    <span class="icon-btn">⚙</span>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar">
+      <button class="ws-card">
+        <span class="ico">⛁</span>
+        <span><span class="t" style="display:block">payment-api</span><span class="s">~/projects/payment-api</span></span>
+      </button>
+      <button class="btn-new">＋ 新会话</button>
+      <div class="search">⌕ 搜索会话…</div>
+      <div class="side-label">会话<span class="spacer"></span><button>清空</button></div>
+      <div class="session active"><div class="t">支付接口 p95 飙升排查</div><div class="m">14:32 · 12 轮</div></div>
+      <div class="session"><div class="t">熔断改造 + 慢查询</div><div class="m">11:08 · 7 轮</div></div>
+      <div class="session"><div class="t">redis 热 key 分析</div><div class="m">昨天 · 5 轮</div></div>
+      <div class="session"><div class="t">容器 OOM 重启复盘</div><div class="m">昨天 · 9 轮</div></div>
+      <div class="side-foot"><span>● 127.0.0.1</span><span>v0.1</span></div>
+    </aside>
+
+    <main class="chat">
+      <div class="stream">
+        <!-- 用户消息：右侧 -->
+        <div class="row user">
+          <div class="avatar user">我</div>
+          <div class="col">
+            <div class="name">你 · 14:32</div>
+            <div class="bubble user"><span class="u-text">线上支付接口 p95 从 120ms 涨到 1.8s，帮我排查，顺便给订单查询加个超时熔断。</span></div>
+          </div>
+        </div>
+
+        <!-- AI 消息：左侧，头像 + 正文 + 工具卡同列 -->
+        <div class="row">
+          <div class="avatar ai">AI</div>
+          <div class="col">
+            <div class="name">基础设施 Copilot</div>
+            <div class="bubble ai">
+              <p>我先<strong>改代码</strong>，再沿请求链路排查数据库、缓存和容器日志。全程只读查询，<strong>写操作会先找你确认</strong>。</p>
+            </div>
+
+            <!-- 折叠态工具卡（完成后默认收起） -->
+            <div class="tool">
+              <div class="tool-head">
+                <span class="st ok">✓</span><span class="nm">Edit</span><span class="tg">order_service.py</span>
+                <span class="sm">新增 CircuitBreaker（timeout=800ms）</span>
+                <span class="tag write">写 · 已授权</span><span class="tag dur">0.03s</span><span class="tg">▸</span>
+              </div>
+            </div>
+            <div class="tool">
+              <div class="tool-head">
+                <span class="st ok">✓</span><span class="nm">Bash</span><span class="tg">payment-api/</span>
+                <span class="sm">pytest tests/order -q · 25 passed</span>
+                <span class="tag write">写 · 已授权</span><span class="tag dur">3.41s</span><span class="tg">▸</span>
+              </div>
+            </div>
+
+            <!-- 展开态工具卡（只读，展示数据） -->
+            <div class="tool">
+              <div class="tool-head">
+                <span class="st ok">✓</span><span class="nm">OpsSql</span><span class="tg">prod-mysql</span>
+                <span class="sm">慢查询 digest · payment_db</span>
+                <span class="tag read">只读</span><span class="tag dur">0.42s</span><span class="tg">▾</span>
+              </div>
+              <div class="tool-body">
+                <div class="code-block"><span class="kw">SELECT</span> digest_text, count_star, avg_timer_wait/1e9 <span class="kw">AS</span> avg_ms
+<span class="kw">FROM</span> performance_schema.events_statements_summary_by_digest
+<span class="kw">ORDER BY</span> avg_timer_wait <span class="kw">DESC LIMIT</span> 2;</div>
+                <table class="data">
+                  <tr><th>digest_text</th><th>count_star</th><th>avg_ms</th></tr>
+                  <tr><td>SELECT * FROM orders WHERE user_id=?</td><td class="num">18,422</td><td class="num">914.2</td></tr>
+                  <tr><td>UPDATE wallets SET balance=?</td><td class="num">3,210</td><td class="num">402.7</td></tr>
+                </table>
+              </div>
+            </div>
+
+            <!-- 审批卡：归属 AI 列 -->
+            <div class="approval">
+              <div class="ah"><span style="color:rgb(var(--c-amber))">⚠</span><span class="tt">需要审批 · 写操作</span><span class="cd">超时自动拒绝 · 09:41</span></div>
+              <div class="rs"><b>OpsRedis</b> 请求在 <b>prod-redis</b> 执行 <code style="font-family:var(--mono)">FLUSHDB</code>，会删除当前 db 全部键（约 18,204 个），不可撤销。</div>
+              <div class="acts">
+                <button class="btn primary">允许一次</button>
+                <button class="btn">本会话允许</button>
+                <button class="btn">永久（令牌）</button>
+                <button class="btn danger">拒绝</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 用户追问：右侧 -->
+        <div class="row user">
+          <div class="avatar user">我</div>
+          <div class="col">
+            <div class="name">你 · 14:46</div>
+            <div class="bubble user"><span class="u-text">先别 FLUSHDB，有没有更稳妥的办法？</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea rows="2" placeholder="输入任务，Enter 发送 / Shift+Enter 换行…"></textarea>
+          <div class="composer-foot">
+            <span class="hint"><b>/</b> 命令</span><span class="hint"><b>@</b> 文件</span>
+            <button class="send">发送 ⏎</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span><i class="dot" style="display:inline-block;margin-right:6px"></i>空闲</span>
+    <span class="spacer" style="flex:1"></span>
+    <span>SSE <b style="color:rgb(var(--c-green))">已连接</b></span>
+    <span>tokens <b>14,076</b></span><span>本轮成本 <b>$0.0463</b></span><span>沙箱 <b>关</b></span>
+  </footer>
+</div>
+</body>
+</html>

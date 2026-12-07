@@ -30,8 +30,11 @@ src/
 │   ├── MarkdownText.vue    # 模型输出 markdown 渲染（先转义防注入，再 marked 解析）
 │   ├── ToolCard.vue        # 工具调用卡（默认折叠，进行中自动展开）
 │   ├── ApprovalCard.vue    # 审批卡（10 分钟倒计时，once/session/always/deny）
-│   ├── SettingsModal.vue   # 设置弹窗（⌘, 打开，Esc 关闭，四 tab）
-│   ├── ModelPanel.vue      # 模型/网关/key 配置与连通性测试
+│   ├── SettingsModal.vue   # 设置弹窗（⌘, 打开，Esc 关闭，七 tab）
+│   ├── ModelProfilesPanel.vue # 多模型档案 CRUD + 激活 + 试连（独立网关/密钥）
+│   ├── ModelPanel.vue      # 当前模型参数/网关/key 配置与连通性测试
+│   ├── McpPanel.vue        # MCP 服务列表、stdio/http 增删、健康状态与重启
+│   ├── SkillsPanel.vue     # 技能列表、详情、本地目录安装与卸载
 │   ├── ConnectionsPanel.vue # 五类运维连接列表与增删改、已存连接试连
 │   ├── ConnectionForm.vue  # 连接表单（保存前试连，编辑时空密码保持原值）
 │   ├── PermissionsPanel.vue # 三档权限模式 + macOS 沙箱开关
