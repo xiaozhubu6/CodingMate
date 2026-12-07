@@ -9,14 +9,17 @@ import time
 import webbrowser
 from typing import Any
 
-from codingagent.app.settings import CONFIG_DIR, Settings
+from codingagent.app.paths import webview_storage_dir
+from codingagent.app.settings import Settings
 from codingagent.server.api import create_app
 from codingagent.server.bridge import ServerBridge
+
 
 # Persistent WebView storage so logins in native browser windows survive
 # restarts. macOS cocoa ignores storage_path (uses the system default store
 # when not in private mode); Windows WebView2 uses this folder directly.
-_WEBVIEW_STORAGE = str(CONFIG_DIR / "webview-data")
+def _webview_storage() -> str:
+    return str(webview_storage_dir())
 
 
 def _free_port() -> int:
@@ -66,11 +69,14 @@ def _open_window(url: str) -> bool:
         width=1440,
         height=900,
         min_size=(1024, 700),
+        # pywebview 默认禁止选中文本（text_select=False），会让聊天内容
+        # 无法复制；终端风界面仍必须支持选中复制。
+        text_select=True,
     )
     # private_mode=False keeps cookies/localStorage: without it the cocoa
     # backend wipes the default data store on every window, including child
     # browser windows, so logins would not persist.
-    webview.start(private_mode=False, storage_path=_WEBVIEW_STORAGE)
+    webview.start(private_mode=False, storage_path=_webview_storage())
     return True
 
 

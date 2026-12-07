@@ -79,7 +79,7 @@ function onScroll() {
           <div class="w-12 h-12 rounded-xl bg-accent/15 border border-accent/35 text-accent grid place-items-center font-mono text-lg mx-auto mb-3">AI</div>
           <p class="text-ink-strong text-sm font-medium">基础设施 Copilot</p>
           <p class="text-muted text-xs mt-1.5 max-w-sm">描述你的任务，Agent 会在权限管控下读改代码并排查数据库、缓存、容器与远程主机</p>
-          <p class="text-faint text-[11px] mt-3 font-mono">/ 斜杠命令 · @ 引用文件 · Enter 发送 · Shift+Enter 换行</p>
+          <p class="text-faint text-[11px] mt-3 font-mono">Enter 发送 · Shift+Enter 换行 · 运行中可随时中断</p>
         </div>
       </div>
 
@@ -134,8 +134,7 @@ function onScroll() {
           @keydown="onKeydown"
         />
         <div class="flex items-center gap-2.5 mt-1.5">
-          <span class="font-mono text-[10.5px] text-faint"><b class="text-muted font-medium">/</b> 命令</span>
-          <span class="font-mono text-[10.5px] text-faint"><b class="text-muted font-medium">@</b> 文件</span>
+          <span class="font-mono text-[10.5px] text-faint">Enter 发送 · Shift+Enter 换行</span>
           <template v-if="sessionTokens !== null">
             <span class="font-mono text-[10.5px] text-faint">上下文 <b class="text-muted font-medium">{{ sessionTokens.toLocaleString() }}</b> tokens</span>
             <button

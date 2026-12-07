@@ -33,8 +33,14 @@ async function createInPickedWorkspace() {
 }
 
 async function clearAll() {
-  if (!window.confirm(`确定清空当前工作区的全部 ${app.sessions.length} 个历史会话？此操作不可恢复。`)) return
+  if (!window.confirm(`确定删除当前工作区的全部 ${app.sessions.length} 个历史会话？此操作不可恢复。`)) return
   await clearAllSessions()
+}
+
+// ✕ 表示删除整个会话（不是清空消息）；当前会话删除后会自动开一个空白会话。
+async function removeOne(id: string, title: string) {
+  if (!window.confirm(`删除会话「${title || '未命名会话'}」？此操作不可恢复。`)) return
+  await removeSession(id)
 }
 </script>
 
@@ -88,9 +94,9 @@ async function clearAll() {
         <button
           v-if="app.sessions.length"
           class="text-faint hover:text-danger font-mono normal-case tracking-normal"
-          title="清空全部历史会话"
+          title="删除当前工作区全部历史会话"
           @click="clearAll"
-        >清空</button>
+        >删除全部</button>
       </div>
       <div
         v-for="s in filtered"
@@ -111,8 +117,8 @@ async function clearAll() {
             <button
               class="text-faint hover:text-danger disabled:opacity-30"
               :disabled="app.running"
-              title="删除"
-              @click.stop="removeSession(s.id)"
+              title="删除会话"
+              @click.stop="removeOne(s.id, s.title)"
             >✕</button>
           </span>
         </div>

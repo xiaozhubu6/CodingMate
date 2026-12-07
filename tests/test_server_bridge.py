@@ -621,6 +621,25 @@ def test_bridge_event_flow_with_approval(workspace: Path) -> None:
     assert bridge.running is False
 
 
+def test_skill_folder_pick_uses_native_dialog(monkeypatch, client) -> None:
+    from codingagent.server import api as api_mod
+
+    c, _bridge = client
+    h = {"X-API-Token": "secret-token"}
+    prompts: list[str] = []
+
+    def fake_pick(prompt: str = "选择工作区文件夹") -> str:
+        prompts.append(prompt)
+        return "/tmp/skill-dir"
+
+    monkeypatch.setattr(api_mod, "pick_native_folder", fake_pick)
+    assert c.post("/api/skills/pick", headers=h).json() == {"path": "/tmp/skill-dir"}
+    assert prompts == ["选择技能目录（需包含 SKILL.md）"]
+
+    monkeypatch.setattr(api_mod, "pick_native_folder", lambda prompt="": None)
+    assert c.post("/api/skills/pick", headers=h).json() == {"path": None}
+
+
 def test_native_folder_pick(monkeypatch, client, workspace: Path) -> None:
     from codingagent.server import api as api_mod
 

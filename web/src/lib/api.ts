@@ -154,6 +154,7 @@ export const api = {
   // Skills
   skillsList: () => request<{ skills: SkillInfo[] }>('/api/skills'),
   skillDetail: (name: string) => request<SkillInfo>(`/api/skills/${encodeURIComponent(name)}`),
+  skillPickFolder: () => request<{ path: string | null }>('/api/skills/pick', { method: 'POST' }),
   skillInstall: (source: string) =>
     request<{ ok: boolean }>('/api/skills/install', { method: 'POST', body: JSON.stringify({ source }) }),
   skillUninstall: (name: string) =>

@@ -26,6 +26,16 @@ async function openDetail(name: string) {
   }
 }
 
+async function pickFolder() {
+  errorMsg.value = ''
+  try {
+    const { path } = await api.skillPickFolder()
+    if (path) installSource.value = path
+  } catch (err) {
+    errorMsg.value = err instanceof ApiError ? err.message : '无法打开文件夹选择器'
+  }
+}
+
 async function install() {
   if (!installSource.value.trim()) return
   installing.value = true
@@ -80,14 +90,19 @@ async function uninstall(name: string) {
 
     <div class="mt-4 rounded-md border border-line bg-surface-2 p-3.5">
       <label class="block font-mono text-[10.5px] text-faint tracking-wide mb-2">从本地目录安装技能</label>
-      <div class="flex gap-2">
-        <input v-model="installSource" placeholder="/path/to/skill-directory"
-          class="flex-1 h-8 rounded-[5px] bg-bg border border-line-strong px-2.5 font-mono text-xs text-ink outline-none focus:border-accent/50" />
+      <div class="flex items-center gap-2">
+        <div class="flex-1 min-w-0 h-8 rounded-[5px] bg-bg border border-line-strong px-2.5 flex items-center font-mono text-xs">
+          <span v-if="installSource" class="truncate text-ink" :title="installSource">{{ installSource }}</span>
+          <span v-else class="text-faint">未选择文件夹</span>
+        </div>
+        <button class="h-8 px-3 rounded-[5px] bg-surface border border-line-strong text-muted font-mono text-[11.5px] hover:text-accent hover:border-accent/40"
+          :disabled="installing" @click="pickFolder">选择文件夹…</button>
         <button class="h-8 px-4 rounded-[5px] bg-accent/15 border border-accent/40 text-accent font-mono text-[11.5px] disabled:opacity-50"
-          :disabled="installing || !installSource.trim()" @click="install">
+          :disabled="installing || !installSource" @click="install">
           {{ installing ? '安装中…' : '安装' }}
         </button>
       </div>
+      <p class="font-mono text-[10.5px] text-faint mt-2">选择包含 SKILL.md 的目录，安装后复制到 ~/.codingagent/skills/</p>
     </div>
   </div>
 </template>

@@ -64,6 +64,7 @@ def open_external(url: str) -> dict[str, Any]:
             width=1200,
             height=820,
             min_size=(480, 360),
+            text_select=True,
         )
         if window is not None:
             _windows[url] = window

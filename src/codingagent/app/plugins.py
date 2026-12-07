@@ -13,7 +13,9 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PLUGINS_DIR = Path.home() / ".codingagent" / "plugins"
+from codingagent.app.paths import plugins_dir
+
+PLUGINS_DIR = plugins_dir()
 MANIFEST = "plugin.json"
 
 

@@ -7,8 +7,10 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from codingagent.app.paths import skills_root
+
 SKILL_FILE = "SKILL.md"
-SKILLS_ROOT = Path.home() / ".codingagent" / "skills"
+SKILLS_ROOT = skills_root()
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
@@ -69,7 +71,7 @@ def _first_line(text: str) -> str:
 def discover(workspace: Path, extra_dirs: tuple[Path, ...] = ()) -> dict[str, Skill]:
     """Global skills, project skills, then plugin skills; later wins."""
     roots = [
-        Path.home() / ".codingagent" / "skills",
+        skills_root(),
         workspace / ".codingagent" / "skills",
         *extra_dirs,
     ]

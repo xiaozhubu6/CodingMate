@@ -7,13 +7,13 @@ import subprocess
 import sys
 
 
-def _osascript_pick() -> str | None:
+def _osascript_pick(prompt: str) -> str | None:
     try:
         proc = subprocess.run(
             [
                 "osascript",
                 "-e",
-                'POSIX path of (choose folder with prompt "选择工作区文件夹")',
+                f'POSIX path of (choose folder with prompt "{prompt}")',
             ],
             capture_output=True,
             text=True,
@@ -46,10 +46,10 @@ def _tkinter_pick() -> str | None:
     return path or None
 
 
-def pick_native_folder() -> str | None:
+def pick_native_folder(prompt: str = "选择工作区文件夹") -> str | None:
     """Return the chosen directory, or None when the user cancels."""
     if sys.platform == "darwin":
-        path = _osascript_pick()
+        path = _osascript_pick(prompt)
         if path is not None:
             return path
     return _tkinter_pick()

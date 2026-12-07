@@ -134,3 +134,36 @@ def test_validate_rejects_garbage() -> None:
     for bad in ("", "not a url", "ftp://example.com", "javascript:alert(1)"):
         with pytest.raises(ValueError):
             native_window.open_external(bad)
+
+
+def test_child_window_allows_text_selection(monkeypatch) -> None:
+    import webview
+
+    seen: dict[str, Any] = {}
+
+    def fake_create_window(title, url, **kwargs):
+        seen.update(kwargs)
+        return FakeWindow()
+
+    monkeypatch.setattr(webview, "guilib", "cocoa", raising=False)
+    monkeypatch.setattr(webview, "create_window", fake_create_window)
+    native_window._windows.clear()
+    try:
+        native_window.open_external("https://example.com")
+    finally:
+        native_window._windows.clear()
+    # pywebview 默认 text_select=False，聊天与网页内容会无法复制。
+    assert seen.get("text_select") is True
+
+
+def test_main_window_allows_text_selection(monkeypatch) -> None:
+    import webview
+
+    from codingagent.server import runner
+
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(webview, "create_window", lambda *a, **k: seen.update(k))
+    monkeypatch.setattr(webview, "start", lambda **k: None)
+
+    assert runner._open_window("http://127.0.0.1:1/?token=x") is True
+    assert seen.get("text_select") is True

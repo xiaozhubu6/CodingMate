@@ -14,6 +14,7 @@ from typing import Any, Callable
 from codingagent.app import memory, plugins as plugin_store, skills as skill_store
 from codingagent.app.ops import close_all as close_ops_sessions
 from codingagent.app.ops.store import ConnectionStore
+from codingagent.app.paths import mcp_config_path
 from codingagent.app.settings import ModelProfile, Settings
 from codingagent.app.telemetry import Telemetry
 from codingagent.app.workspace import open_workspace
@@ -344,7 +345,7 @@ class AgentController:
     # -- mcp servers ------------------------------------------------------
 
     def _global_mcp_path(self) -> Path:
-        return Path.home() / ".codingagent" / "mcp.json"
+        return mcp_config_path()
 
     def _read_mcp_config(self) -> dict:
         path = self._global_mcp_path()

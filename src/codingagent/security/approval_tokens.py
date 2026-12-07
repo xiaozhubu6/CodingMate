@@ -13,7 +13,9 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-APPROVALS_PATH = Path.home() / ".codingagent" / "approvals.json"
+from codingagent.app.paths import approvals_path
+
+APPROVALS_PATH = approvals_path()
 
 
 @dataclass(frozen=True)

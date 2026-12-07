@@ -8,9 +8,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from codingagent.app.paths import telemetry_path
 from codingagent.security.redact import redact
 
-TELEMETRY_PATH = Path.home() / ".codingagent" / "telemetry" / "events.jsonl"
+TELEMETRY_PATH = telemetry_path()
 
 
 class Telemetry:

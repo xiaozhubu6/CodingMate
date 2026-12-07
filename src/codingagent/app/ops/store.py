@@ -8,8 +8,10 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-CONFIG_DIR = Path.home() / ".codingagent"
-CONNECTIONS_PATH = CONFIG_DIR / "connections.json"
+from codingagent.app.paths import config_dir, connections_path
+
+CONFIG_DIR = config_dir()
+CONNECTIONS_PATH = connections_path()
 
 KINDS = ("ssh", "mysql", "postgres", "redis", "es")
 DEFAULT_PORTS = {"ssh": 22, "mysql": 3306, "postgres": 5432, "redis": 6379, "es": 9200}

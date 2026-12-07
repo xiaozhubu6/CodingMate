@@ -27,7 +27,7 @@ from pydantic import BaseModel
 
 from codingagent.app import git_ops
 from codingagent.app.ops.store import DEFAULT_PORTS, KINDS
-from codingagent.app.settings import CONFIG_DIR
+from codingagent.app.paths import attachments_dir
 from codingagent.security import sandbox
 from codingagent.security.path_scope import PathEscape, resolve_in_workspace
 from codingagent.server.bridge import ServerBridge
@@ -202,7 +202,8 @@ _SEARCH_DEADLINE = 5.0
 # Uploaded media is copied into the config dir and referenced by path:
 # session JSONL stores the path, and the provider encodes bytes only when a
 # request is built, so the file must outlive the turn (old sessions replay it).
-_ATTACH_DIR = CONFIG_DIR / "attachments"
+# 测试通过 monkeypatch 该常量或设置 CODINGAGENT_HOME 重定向。
+_ATTACH_DIR = attachments_dir()
 _ATTACH_TEXT_MAX = 512 * 1024
 _ATTACH_KEEP = 200
 
@@ -1283,6 +1284,12 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         if skill is None:
             raise HTTPException(status_code=404, detail="技能不存在")
         return skill
+
+    @app.post("/api/skills/pick", dependencies=[auth])
+    async def skill_pick_folder() -> dict[str, Any]:
+        # 原生目录选择器；浏览器拿不到绝对路径，必须由本地后端弹窗。
+        path = await asyncio.to_thread(pick_native_folder, "选择技能目录（需包含 SKILL.md）")
+        return {"path": path}
 
     @app.post("/api/skills/install", dependencies=[auth])
     async def skill_install(body: SkillInstallBody) -> dict[str, Any]:

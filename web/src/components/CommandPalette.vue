@@ -39,10 +39,10 @@ const staticCommands = computed<Command[]>(() => [
     run: () => forkCurrent(),
   },
   {
-    id: 'clear', group: '会话', label: '清空当前工作区全部会话',
+    id: 'clear', group: '会话', label: '删除当前工作区全部会话',
     keywords: 'clear 清空 删除 历史', disabled: () => app.running,
     run: async () => {
-      if (window.confirm('确定清空当前工作区的全部历史会话？此操作不可恢复。')) await clearAllSessions()
+      if (window.confirm('确定删除当前工作区的全部历史会话？此操作不可恢复。')) await clearAllSessions()
     },
   },
   {
@@ -63,23 +63,23 @@ const staticCommands = computed<Command[]>(() => [
     run: () => api.stop(),
   },
   {
-    id: 'tab-models', group: '设置', label: '打开模型档案', keywords: 'model 模型 档案 profile',
+    id: 'tab-models', group: '设置', label: '打开模型档案', keywords: 'model models 模型 档案 profile',
     run: () => openSettings('models'),
   },
   {
-    id: 'tab-connections', group: '设置', label: '打开运维连接', keywords: 'connection 运维 连接 数据库 redis',
+    id: 'tab-connections', group: '设置', label: '打开运维连接', keywords: 'connection connections 运维 连接 数据库 redis',
     run: () => openSettings('connections'),
   },
   {
-    id: 'tab-mcp', group: '设置', label: '打开 MCP 服务', keywords: 'mcp 服务器',
+    id: 'tab-mcp', group: '设置', label: '打开 MCP 服务', keywords: 'mcp mcp server 服务器',
     run: () => openSettings('mcp'),
   },
   {
-    id: 'tab-skills', group: '设置', label: '打开技能管理', keywords: 'skill 技能 插件',
+    id: 'tab-skills', group: '设置', label: '打开技能管理', keywords: 'skill skills 技能 插件',
     run: () => openSettings('skills'),
   },
   {
-    id: 'tab-permissions', group: '设置', label: '打开权限与沙箱', keywords: 'permission 权限 沙箱 sandbox 审批',
+    id: 'tab-permissions', group: '设置', label: '打开权限与沙箱', keywords: 'permission permissions 权限 沙箱 sandbox 审批',
     run: () => openSettings('permissions'),
   },
   {
@@ -95,7 +95,7 @@ const sessionCommands = computed<Command[]>(() =>
     group: '切换会话',
     label: s.title || '未命名会话',
     hint: s.id.slice(0, 8),
-    keywords: `${s.title} ${s.id} 会话 切换`,
+    keywords: `${s.title} ${s.id} session sessions 会话 切换`,
     disabled: () => app.running || s.id === app.currentSessionId,
     run: () => selectSession(s.id),
   })),

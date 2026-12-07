@@ -8,8 +8,10 @@ import uuid
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-CONFIG_DIR = Path.home() / ".codingagent"
-CONFIG_PATH = CONFIG_DIR / "config.json"
+from codingagent.app.paths import config_dir, config_path
+
+CONFIG_DIR = config_dir()
+CONFIG_PATH = config_path()
 
 
 @dataclass

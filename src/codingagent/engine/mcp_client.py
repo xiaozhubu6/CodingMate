@@ -16,6 +16,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from codingagent.app.paths import mcp_config_path
+
 PROTOCOL_VERSION = "2024-11-05"
 CLIENT_INFO = {"name": "codingagent", "version": "0.1.0"}
 
@@ -84,7 +86,7 @@ def load_mcp_config(workspace: Path) -> tuple[list[McpServerConfig], list[str]]:
     servers: dict[str, McpServerConfig] = {}
     problems: list[str] = []
     for path in (
-        Path.home() / ".codingagent" / "mcp.json",
+        mcp_config_path(),
         workspace / ".codingagent" / "mcp.json",
     ):
         if not path.is_file():
