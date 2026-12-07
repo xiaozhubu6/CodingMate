@@ -611,6 +611,14 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         c.delete_session(session_id)
         return {"ok": True, "current_id": c.session.id}
 
+    @app.post("/api/sessions/clear", dependencies=[auth])
+    async def sessions_clear() -> dict[str, Any]:
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法清空会话")
+        c = bridge.controller
+        removed = c.clear_sessions()
+        return {"ok": True, "removed": removed, "current_id": c.session.id}
+
     @app.get("/api/sessions/{session_id}/export", dependencies=[auth])
     async def sessions_export(session_id: str) -> PlainTextResponse:
         c = bridge.controller

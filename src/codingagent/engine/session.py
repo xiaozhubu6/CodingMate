@@ -247,6 +247,20 @@ class SessionStore:
     def delete(self, workspace: Path, session_id: str) -> None:
         self.session_path(workspace, session_id).unlink(missing_ok=True)
 
+    def clear(self, workspace: Path) -> int:
+        """删除该工作区的全部会话文件，返回删除数量。"""
+        directory = self.session_dir(workspace)
+        if not directory.exists():
+            return 0
+        count = 0
+        for path in directory.glob("*.jsonl"):
+            try:
+                path.unlink()
+                count += 1
+            except OSError:
+                continue
+        return count
+
     def rename(self, workspace: Path, session_id: str, title: str) -> bool:
         session = self.load(workspace, session_id)
         if session is None:

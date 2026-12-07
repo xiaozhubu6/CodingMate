@@ -54,7 +54,7 @@
 | 元状态 | `GET /api/state`、`GET /api/runtime` |
 | 文件 | `/api/files/tree|list|content|search`、`PUT /api/files/content`、`create|rename|delete`、`POST /api/attach` |
 | Git | `GET /api/git/status|diff|head|log|branches`，`POST /api/git/stage|commit|branches|switch` |
-| 会话 | `POST/GET /api/sessions`、`search`、`/{id}` 的 `load|rename|delete|export|fork` |
+| 会话 | `POST/GET /api/sessions`、`search`、`/{id}` 的 `load|rename|delete|export|fork`、`POST /api/sessions/clear`（清空当前工作区全部历史） |
 | 对话 | `POST /api/send`、`POST /api/stop` |
 | 审批 | `POST /api/approvals/{id}/decide`，令牌 `GET/POST /api/approvals/tokens` 与 `revoke` |
 | 运行时 | `POST /api/tasks/{id}/stop`、`/api/workers/{id}/restart|terminate`、`/api/cron/{id}/delete` |

@@ -88,6 +88,26 @@ def test_delete_removes_the_file(tmp_path: Path) -> None:
     assert store.list(tmp_path) == []
 
 
+def test_clear_removes_only_given_workspace(tmp_path: Path) -> None:
+    store = SessionStore(root=tmp_path / "store")
+    workspace_a = tmp_path / "a"
+    workspace_b = tmp_path / "b"
+    workspace_a.mkdir()
+    workspace_b.mkdir()
+    store.save(Session.new(workspace_a))
+    store.save(Session.new(workspace_a))
+    keep = Session.new(workspace_b)
+    store.save(keep)
+
+    removed = store.clear(workspace_a)
+
+    assert removed == 2
+    assert store.list(workspace_a) == []
+    assert [s["id"] for s in store.list(workspace_b)] == [keep.id]
+    # 目录不存在时返回 0 而不是报错。
+    assert store.clear(tmp_path / "missing") == 0
+
+
 def test_search_matches_title_and_message_text(tmp_path: Path) -> None:
     store = SessionStore(root=tmp_path / "store")
     titled = Session.new(tmp_path)

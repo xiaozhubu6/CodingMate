@@ -386,6 +386,12 @@ class AgentController:
         if session_id == self.session.id:
             self.new_session()
 
+    def clear_sessions(self) -> int:
+        """清空当前工作区的全部历史会话，并开启一个空白会话。"""
+        removed = self.store.clear(self.workspace)
+        self.new_session()
+        return removed
+
     def rename_session(self, session_id: str, title: str) -> bool:
         renamed = self.store.rename(self.workspace, session_id, title)
         if renamed and session_id == self.session.id:

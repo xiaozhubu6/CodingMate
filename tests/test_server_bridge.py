@@ -124,6 +124,12 @@ class StubController:
         if session_id == self.session.id:
             self.new_session()
 
+    def clear_sessions(self) -> int:
+        removed = len(self.store.items)
+        self.store.items.clear()
+        self.new_session()
+        return removed
+
     def switch_workspace(self, raw: str) -> None:
         path = Path(raw)
         if not path.is_dir():
@@ -318,6 +324,27 @@ def test_session_management_endpoints(client) -> None:
     bridge.running = True
     assert c.post("/api/sessions/sess-3/load", headers=h).status_code == 409
     assert c.post("/api/sessions/sess-3/delete", headers=h).status_code == 409
+    bridge.running = False
+
+
+def test_sessions_clear(client) -> None:
+    c, bridge = client
+    h = {"X-API-Token": "secret-token"}
+    ctrl = bridge.controller
+    ctrl.new_session()
+    assert len(ctrl.store.items) == 1
+
+    r = c.post("/api/sessions/clear", headers=h)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["removed"] == 1
+    # 清空后自动开启一个空白会话。
+    assert body["current_id"] == ctrl.session.id
+    assert len(ctrl.store.items) == 1
+
+    bridge.running = True
+    assert c.post("/api/sessions/clear", headers=h).status_code == 409
     bridge.running = False
 
 
