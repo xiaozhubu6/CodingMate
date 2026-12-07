@@ -20,3 +20,10 @@ web/dist/
 
 # 前端构建产物（由 web/ 工程生成）
 src/codingagent/server/web/
+
+# 本地环境变量与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
