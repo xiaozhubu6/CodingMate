@@ -92,3 +92,51 @@ def test_tasks_and_stop_are_exposed(tmp_path: Path) -> None:
     assert len(tasks) == 1
     assert c.stop_task(tasks[0]["id"])
     c.shutdown()
+
+
+def test_model_profile_full_lifecycle_and_persistence(tmp_path: Path) -> None:
+    settings = Settings(workspace=str(tmp_path), config_path=str(tmp_path / "config.json"))
+    c = AgentController(settings)
+
+    profile = c.add_model_profile(
+        {"name": "火山", "model": "ark-x", "base_url": "https://ark.example/v1",
+         "api_key": "sk-secret", "effort": "medium"}
+    )
+    # 回视图脱敏
+    view = profile.redacted()
+    assert view["has_key"] is True and "api_key" not in view
+
+    # 激活后顶层生效字段被同步
+    assert c.activate_model_profile(profile.id)
+    assert c.settings.model == "ark-x"
+    assert c.settings.api_key == "sk-secret"
+    assert c.settings.active_profile_id == profile.id
+
+    # 空 key 更新不覆盖原凭据
+    c.update_model_profile(profile.id, {"name": "火山引擎", "api_key": ""})
+    assert c.settings.model_profiles[0].api_key == "sk-secret"
+    assert c.settings.model_profiles[0].name == "火山引擎"
+
+    # 重新从磁盘加载，档案完整还原
+    reloaded = Settings.load(tmp_path / "config.json")
+    assert len(reloaded.model_profiles) == 1
+    assert reloaded.model_profiles[0].model == "ark-x"
+    assert reloaded.active_profile_id == profile.id
+
+    # 删除后激活态清空
+    assert c.delete_model_profile(profile.id)
+    assert c.settings.active_profile_id == ""
+    c.shutdown()
+
+
+def test_model_profile_validation(tmp_path: Path) -> None:
+    import pytest
+
+    c = AgentController(Settings(workspace=str(tmp_path), config_path=str(tmp_path / "c.json")))
+    with pytest.raises(ValueError):
+        c.add_model_profile({"name": "", "model": "m"})
+    with pytest.raises(ValueError):
+        c.add_model_profile({"name": "n", "model": ""})
+    assert c.update_model_profile("missing", {"name": "x"}) is None
+    assert c.activate_model_profile("missing") is False
+    c.shutdown()

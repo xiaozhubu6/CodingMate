@@ -4,11 +4,34 @@ from __future__ import annotations
 
 import json
 import os
+import uuid
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 CONFIG_DIR = Path.home() / ".codingagent"
 CONFIG_PATH = CONFIG_DIR / "config.json"
+
+
+@dataclass
+class ModelProfile:
+    """一个独立的模型档案：自带网关、凭据与模型名，可整体切换。"""
+
+    id: str
+    name: str
+    model: str
+    base_url: str = ""
+    api_key: str = ""
+    effort: str = "high"
+
+    @classmethod
+    def new(cls, name: str, model: str, **kw: object) -> "ModelProfile":
+        return cls(id=uuid.uuid4().hex[:8], name=name, model=model, **kw)
+
+    def redacted(self) -> dict:
+        data = asdict(self)
+        data["has_key"] = bool(self.api_key)
+        data.pop("api_key", None)
+        return data
 
 
 @dataclass
@@ -30,6 +53,9 @@ class Settings:
     prompt_cache: bool = False
     fallback_models: list[str] = field(default_factory=list)
     policy_rules: list[dict] = field(default_factory=list)
+    # 多模型档案；active_profile_id 非空时优先于顶层 model/api_key/base_url。
+    model_profiles: list[ModelProfile] = field(default_factory=list)
+    active_profile_id: str = ""
     # Where this instance was loaded from; not persisted.
     config_path: str = ""
 
@@ -47,7 +73,14 @@ class Settings:
             settings.config_path = str(path)
             return settings
         known = {f.name for f in fields(cls)}
-        settings = cls(**{k: v for k, v in data.items() if k in known})
+        filtered = {k: v for k, v in data.items() if k in known}
+        # 嵌套 dataclass 需要从 dict 还原，丢弃无法解析的条目。
+        filtered["model_profiles"] = [
+            ModelProfile(**item)
+            for item in filtered.get("model_profiles", [])
+            if isinstance(item, dict) and {"id", "name", "model"} <= set(item)
+        ]
+        settings = cls(**filtered)
         settings.config_path = str(path)
         return settings
 

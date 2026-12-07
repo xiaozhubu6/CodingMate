@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 import time
 from dataclasses import asdict
@@ -13,7 +14,7 @@ from typing import Any, Callable
 from codingagent.app import memory, plugins as plugin_store, skills as skill_store
 from codingagent.app.ops import close_all as close_ops_sessions
 from codingagent.app.ops.store import ConnectionStore
-from codingagent.app.settings import Settings
+from codingagent.app.settings import ModelProfile, Settings
 from codingagent.app.telemetry import Telemetry
 from codingagent.app.workspace import open_workspace
 from codingagent.engine.events import ApprovalSink, EventSink
@@ -246,6 +247,81 @@ class AgentController:
         self.policy.approvals.forget_all()
         self.engine = self._build_engine()
 
+    # -- model profiles ----------------------------------------------------
+
+    def active_profile(self) -> "ModelProfile | None":
+        if not self.settings.active_profile_id:
+            return None
+        for profile in self.settings.model_profiles:
+            if profile.id == self.settings.active_profile_id:
+                return profile
+        return None
+
+    def list_model_profiles(self) -> list[dict]:
+        return [p.redacted() for p in self.settings.model_profiles]
+
+    def add_model_profile(self, data: dict) -> "ModelProfile":
+        name = str(data.get("name") or "").strip()
+        model = str(data.get("model") or "").strip()
+        if not name:
+            raise ValueError("档案名称不能为空")
+        if not model:
+            raise ValueError("模型名不能为空")
+        profile = ModelProfile.new(
+            name,
+            model,
+            base_url=str(data.get("base_url") or "").strip(),
+            api_key=str(data.get("api_key") or ""),
+            effort=str(data.get("effort") or "high"),
+        )
+        self.settings.model_profiles.append(profile)
+        self.settings.save()
+        return profile
+
+    def update_model_profile(self, profile_id: str, data: dict) -> "ModelProfile | None":
+        profile = next((p for p in self.settings.model_profiles if p.id == profile_id), None)
+        if profile is None:
+            return None
+        if data.get("name") is not None and str(data["name"]).strip():
+            profile.name = str(data["name"]).strip()
+        if data.get("model") is not None and str(data["model"]).strip():
+            profile.model = str(data["model"]).strip()
+        if data.get("base_url") is not None:
+            profile.base_url = str(data["base_url"]).strip()
+        if data.get("effort") is not None:
+            profile.effort = str(data["effort"])
+        # 空 key 表示保持原值，避免表单回显空值覆盖凭据。
+        if data.get("api_key"):
+            profile.api_key = str(data["api_key"])
+        self.settings.save()
+        return profile
+
+    def delete_model_profile(self, profile_id: str) -> bool:
+        before = len(self.settings.model_profiles)
+        self.settings.model_profiles = [
+            p for p in self.settings.model_profiles if p.id != profile_id
+        ]
+        if len(self.settings.model_profiles) == before:
+            return False
+        if self.settings.active_profile_id == profile_id:
+            self.settings.active_profile_id = ""
+        self.settings.save()
+        return True
+
+    def activate_model_profile(self, profile_id: str) -> bool:
+        if not any(p.id == profile_id for p in self.settings.model_profiles):
+            return False
+        profile = next(p for p in self.settings.model_profiles if p.id == profile_id)
+        self.settings.active_profile_id = profile_id
+        # 把档案内容同步到顶层生效字段，引擎装配逻辑保持单一来源。
+        self.settings.model = profile.model
+        self.settings.base_url = profile.base_url
+        self.settings.api_key = profile.api_key
+        self.settings.effort = profile.effort
+        self.settings.save()
+        self.apply_settings(self.settings)
+        return True
+
     def set_ask_user(self, handler: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
         self.ask_user = handler
         self.engine.ask_user = handler
@@ -264,6 +340,148 @@ class AgentController:
 
     def refresh_system_prompt(self) -> None:
         self.engine.system_prompt = self.build_system_prompt(self.skills)
+
+    # -- mcp servers ------------------------------------------------------
+
+    def _global_mcp_path(self) -> Path:
+        return Path.home() / ".codingagent" / "mcp.json"
+
+    def _read_mcp_config(self) -> dict:
+        path = self._global_mcp_path()
+        if not path.is_file():
+            return {"servers": {}}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"mcp.json 解析失败：{exc}") from exc
+        if not isinstance(data.get("servers"), dict):
+            return {"servers": {}}
+        return data
+
+    def _write_mcp_config(self, data: dict) -> None:
+        path = self._global_mcp_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(".mcp.json.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, indent=2, ensure_ascii=False)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def list_mcp_servers(self) -> dict:
+        config = self._read_mcp_config()
+        health = self.mcp.healthcheck() if self.mcp is not None else {}
+        servers = []
+        for name, raw in config["servers"].items():
+            state = health.get(name, {}).get("status", "not_loaded")
+            servers.append(
+                {
+                    "name": name,
+                    "transport": "http" if raw.get("url") else "stdio",
+                    "url": raw.get("url", ""),
+                    "command": raw.get("command", ""),
+                    "args": raw.get("args", []),
+                    "status": state,
+                }
+            )
+        return {"servers": servers, "problems": list(self.mcp_errors)}
+
+    def add_mcp_server(self, name: str, raw: dict) -> dict:
+        from codingagent.engine.mcp_client import validate_server_config
+
+        name = name.strip()
+        config, problems = validate_server_config(name, raw)
+        if config is None:
+            raise ValueError("；".join(problems) or "MCP 配置无效")
+        data = self._read_mcp_config()
+        if name in data["servers"]:
+            raise ValueError(f"MCP 服务器「{name}」已存在")
+        data["servers"][name] = raw
+        self._write_mcp_config(data)
+        self._reload_mcp()
+        return {"name": name, "problems": problems}
+
+    def delete_mcp_server(self, name: str) -> bool:
+        data = self._read_mcp_config()
+        if name not in data["servers"]:
+            return False
+        data["servers"].pop(name)
+        self._write_mcp_config(data)
+        self._reload_mcp()
+        return True
+
+    def restart_mcp_server(self, name: str) -> dict:
+        if self.mcp is None:
+            raise ValueError("没有已加载的 MCP 服务器")
+        return self.mcp.restart(name)
+
+    def _reload_mcp(self) -> None:
+        # 强制签名失效后重建，使新配置生效并刷新注册表里的 MCP 工具。
+        self._mcp_signature = ""
+        self._start_mcp()
+
+    # -- skills -----------------------------------------------------------
+
+    def list_skills(self) -> list[dict]:
+        return [
+            {"name": s.name, "description": s.description, "path": str(s.path)}
+            for s in sorted(self.skills.values(), key=lambda x: x.name)
+        ]
+
+    def get_skill(self, name: str) -> dict | None:
+        skill = self.skills.get(name)
+        if skill is None:
+            return None
+        return {"name": skill.name, "description": skill.description, "body": skill.body, "path": str(skill.path)}
+
+    def install_skill(self, source: str) -> dict:
+        skill = skill_store.install(source)
+        self.apply_settings(self.settings)  # 重新发现技能并重建引擎
+        return {"name": skill.name, "description": skill.description}
+
+    def uninstall_skill(self, name: str) -> bool:
+        if name not in self.skills:
+            return False
+        skill_store.uninstall(name)
+        self.apply_settings(self.settings)
+        return True
+
+    # -- compaction -------------------------------------------------------
+
+    def session_tokens(self) -> int:
+        from codingagent.engine.compaction import estimate_tokens
+
+        return estimate_tokens(self.session)
+
+    def compact_session(self) -> dict:
+        """手动压缩当前会话：先裁旧工具输出，必要时再用模型摘要。"""
+        from codingagent.engine.compaction import (
+            compact_with_model,
+            estimate_tokens,
+            trim_old_tool_results,
+        )
+
+        before = estimate_tokens(self.session)
+        trimmed = trim_old_tool_results(self.session)
+        summarized = False
+        # 裁剪后仍超过阈值（或用户显式要求）则做模型摘要。
+        if estimate_tokens(self.session) > (self.settings.auto_compact_tokens or 150_000):
+            summarized = compact_with_model(
+                self.engine.provider,
+                self.session,
+                model=self.settings.resolved_model,
+                max_tokens=min(self.settings.max_tokens, 8000),
+            )
+        self.store.save(self.session)
+        return {
+            "ok": True,
+            "before_tokens": before,
+            "after_tokens": estimate_tokens(self.session),
+            "trimmed_tool_results": trimmed,
+            "summarized": summarized,
+        }
 
     def build_system_prompt(self, skills: dict[str, skill_store.Skill] | None = None) -> str:
         parts = [BASE_PROMPT.format(workspace=self.workspace)]

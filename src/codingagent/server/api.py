@@ -159,6 +159,31 @@ class ConnectionUpdateBody(BaseModel):
     extra: dict[str, Any] | None = None
 
 
+class ModelProfileBody(BaseModel):
+    name: str
+    model: str
+    base_url: str = ""
+    api_key: str = ""
+    effort: str = "high"
+
+
+class ModelProfileUpdateBody(BaseModel):
+    name: str | None = None
+    model: str | None = None
+    base_url: str | None = None
+    api_key: str | None = None
+    effort: str | None = None
+
+
+class McpServerBody(BaseModel):
+    name: str
+    config: dict[str, Any]
+
+
+class SkillInstallBody(BaseModel):
+    source: str
+
+
 EFFORTS = ("low", "medium", "high")
 
 # Search stays shallow on purpose: the UI shows the first handful of hits,
@@ -1177,6 +1202,116 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
             return {"ok": True, "latency_ms": latency_ms, "reply": reply[:200]}
         except Exception as exc:  # auth/connection errors surface verbatim
             return {"ok": False, "error": str(exc)[:300]}
+
+    # -- model profiles ----------------------------------------------------
+
+    @app.get("/api/model-profiles", dependencies=[auth])
+    async def model_profiles_list() -> dict[str, Any]:
+        c = bridge.controller
+        return {
+            "profiles": c.list_model_profiles(),
+            "active_id": c.settings.active_profile_id,
+        }
+
+    @app.post("/api/model-profiles", dependencies=[auth])
+    async def model_profile_create(body: ModelProfileBody) -> dict[str, Any]:
+        try:
+            profile = bridge.controller.add_model_profile(body.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "profile": profile.redacted()}
+
+    @app.put("/api/model-profiles/{profile_id}", dependencies=[auth])
+    async def model_profile_update(profile_id: str, body: ModelProfileUpdateBody) -> dict[str, Any]:
+        profile = bridge.controller.update_model_profile(profile_id, body.model_dump(exclude_none=True))
+        if profile is None:
+            raise HTTPException(status_code=404, detail="模型档案不存在")
+        return {"ok": True, "profile": profile.redacted()}
+
+    @app.delete("/api/model-profiles/{profile_id}", dependencies=[auth])
+    async def model_profile_delete(profile_id: str) -> dict[str, Any]:
+        if not bridge.controller.delete_model_profile(profile_id):
+            raise HTTPException(status_code=404, detail="模型档案不存在")
+        return {"ok": True}
+
+    @app.post("/api/model-profiles/{profile_id}/activate", dependencies=[auth])
+    async def model_profile_activate(profile_id: str) -> dict[str, Any]:
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法切换模型")
+        if not bridge.controller.activate_model_profile(profile_id):
+            raise HTTPException(status_code=404, detail="模型档案不存在")
+        return {"ok": True, "resolved_model": bridge.controller.settings.resolved_model}
+
+    # -- mcp servers ------------------------------------------------------
+
+    @app.get("/api/mcp", dependencies=[auth])
+    async def mcp_list() -> dict[str, Any]:
+        return bridge.controller.list_mcp_servers()
+
+    @app.post("/api/mcp", dependencies=[auth])
+    async def mcp_add(body: McpServerBody) -> dict[str, Any]:
+        try:
+            result = await asyncio.to_thread(
+                bridge.controller.add_mcp_server, body.name, body.config
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, **result}
+
+    @app.delete("/api/mcp/{name}", dependencies=[auth])
+    async def mcp_delete(name: str) -> dict[str, Any]:
+        if not await asyncio.to_thread(bridge.controller.delete_mcp_server, name):
+            raise HTTPException(status_code=404, detail="MCP 服务器不存在")
+        return {"ok": True}
+
+    @app.post("/api/mcp/{name}/restart", dependencies=[auth])
+    async def mcp_restart(name: str) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(bridge.controller.restart_mcp_server, name)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # -- skills -----------------------------------------------------------
+
+    @app.get("/api/skills", dependencies=[auth])
+    async def skills_list() -> dict[str, Any]:
+        return {"skills": bridge.controller.list_skills()}
+
+    @app.get("/api/skills/{name}", dependencies=[auth])
+    async def skill_detail(name: str) -> dict[str, Any]:
+        skill = bridge.controller.get_skill(name)
+        if skill is None:
+            raise HTTPException(status_code=404, detail="技能不存在")
+        return skill
+
+    @app.post("/api/skills/install", dependencies=[auth])
+    async def skill_install(body: SkillInstallBody) -> dict[str, Any]:
+        try:
+            result = await asyncio.to_thread(bridge.controller.install_skill, body.source)
+        except Exception as exc:  # SkillInstallError 等安装失败原样反馈
+            raise HTTPException(status_code=400, detail=str(exc)[:300]) from exc
+        return {"ok": True, **result}
+
+    @app.delete("/api/skills/{name}", dependencies=[auth])
+    async def skill_uninstall(name: str) -> dict[str, Any]:
+        if not await asyncio.to_thread(bridge.controller.uninstall_skill, name):
+            raise HTTPException(status_code=404, detail="技能不存在")
+        return {"ok": True}
+
+    # -- session compaction -----------------------------------------------
+
+    @app.get("/api/session/tokens", dependencies=[auth])
+    async def session_tokens() -> dict[str, Any]:
+        return {"tokens": bridge.controller.session_tokens()}
+
+    @app.post("/api/session/compact", dependencies=[auth])
+    async def session_compact() -> dict[str, Any]:
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法压缩")
+        try:
+            return await asyncio.to_thread(bridge.controller.compact_session)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)[:300]) from exc
 
     # -- static frontend ---------------------------------------------------
 

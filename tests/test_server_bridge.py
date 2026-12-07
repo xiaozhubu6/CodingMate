@@ -26,6 +26,7 @@ class StubSettings:
         self.api_key = "stub-key"
         self.base_url = ""
         self.applied: object = None
+        self.active_profile_id = ""
 
     # 与真实 Settings.resolved_model 一致：跟随 model 字段。
     @property
@@ -79,6 +80,10 @@ class StubController:
         from codingagent.app.ops.store import ConnectionStore
 
         self.connections = ConnectionStore(workspace / "connections.json")
+        self._profiles: dict[str, dict] = {}
+        self._mcp: dict[str, dict] = {}
+        self._skills: dict[str, dict] = {"demo": {"name": "demo", "description": "示例技能", "body": "# demo"}}
+        self._token_count = 12345
 
     def apply_settings(self, settings: object) -> None:
         self.applied_count += 1
@@ -129,6 +134,104 @@ class StubController:
         self.store.items.clear()
         self.new_session()
         return removed
+
+    # -- model profiles (in-memory) --
+    @staticmethod
+    def _redact(p: dict) -> dict:
+        return {**{k: v for k, v in p.items() if k != "api_key"}, "has_key": bool(p.get("api_key"))}
+
+    def _profile_view(self, pid: str):
+        def redacted() -> dict:
+            return self._redact(self._profiles[pid])
+
+        return type("P", (), {"redacted": staticmethod(redacted)})()
+
+    def list_model_profiles(self) -> list[dict]:
+        return [self._redact(p) for p in self._profiles.values()]
+
+    def add_model_profile(self, data: dict) -> object:
+        if not data.get("name", "").strip():
+            raise ValueError("档案名称不能为空")
+        if not data.get("model", "").strip():
+            raise ValueError("模型名不能为空")
+        pid = f"p{len(self._profiles) + 1}"
+        self._profiles[pid] = {"id": pid, **data}
+        return self._profile_view(pid)
+
+    def update_model_profile(self, profile_id: str, data: dict) -> object | None:
+        if profile_id not in self._profiles:
+            return None
+        patch = {k: v for k, v in data.items() if v is not None}
+        if not patch.get("api_key"):
+            patch.pop("api_key", None)
+        self._profiles[profile_id].update(patch)
+        return self._profile_view(profile_id)
+
+    def delete_model_profile(self, profile_id: str) -> bool:
+        return self._profiles.pop(profile_id, None) is not None
+
+    def activate_model_profile(self, profile_id: str) -> bool:
+        if profile_id not in self._profiles:
+            return False
+        self.settings.active_profile_id = profile_id
+        return True
+
+    # -- mcp (in-memory) --
+    def list_mcp_servers(self) -> dict:
+        return {"servers": list(self._mcp.values()), "problems": []}
+
+    def add_mcp_server(self, name: str, raw: dict) -> dict:
+        from codingagent.engine.mcp_client import validate_server_config
+
+        config, problems = validate_server_config(name, raw)
+        if config is None:
+            raise ValueError("；".join(problems) or "MCP 配置无效")
+        if name in self._mcp:
+            raise ValueError(f"MCP 服务器「{name}」已存在")
+        self._mcp[name] = {
+            "name": name,
+            "transport": "http" if raw.get("url") else "stdio",
+            "status": "healthy",
+        }
+        return {"name": name, "problems": problems}
+
+    def delete_mcp_server(self, name: str) -> bool:
+        return self._mcp.pop(name, None) is not None
+
+    def restart_mcp_server(self, name: str) -> dict:
+        if name not in self._mcp:
+            raise ValueError("没有已加载的 MCP 服务器")
+        return {"status": "healthy", "detail": "restarted"}
+
+    # -- skills (in-memory) --
+    def list_skills(self) -> list[dict]:
+        return list(self._skills.values())
+
+    def get_skill(self, name: str) -> dict | None:
+        return self._skills.get(name)
+
+    def install_skill(self, source: str) -> dict:
+        skill = {"name": Path(source).name or "skill", "description": "stub skill", "body": ""}
+        self._skills[skill["name"]] = skill
+        return skill
+
+    def uninstall_skill(self, name: str) -> bool:
+        return self._skills.pop(name, None) is not None
+
+    # -- compaction (in-memory) --
+    def session_tokens(self) -> int:
+        return self._token_count
+
+    def compact_session(self) -> dict:
+        before = self._token_count
+        self._token_count = max(0, before // 2)
+        return {
+            "ok": True,
+            "before_tokens": before,
+            "after_tokens": self._token_count,
+            "trimmed_tool_results": 1,
+            "summarized": False,
+        }
 
     def switch_workspace(self, raw: str) -> None:
         path = Path(raw)
@@ -773,3 +876,92 @@ def test_connection_test_saved_404(client) -> None:
     c, _ = client
     h = {"X-API-Token": "secret-token"}
     assert c.post("/api/connections/missing/test", headers=h).status_code == 404
+
+
+# -- 模型档案 / MCP / Skills / 压缩 -----------------------------------------
+
+def test_model_profiles_crud(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    assert c.get("/api/model-profiles", headers=h).json()["profiles"] == []
+
+    r = c.post("/api/model-profiles", headers=h, json={
+        "name": "火山", "model": "ark-latest", "base_url": "https://ark.example/v1",
+        "api_key": "sk-secret", "effort": "high",
+    })
+    assert r.status_code == 200
+    pid = r.json()["profile"]["id"]
+    # 回显脱敏，不带明文 key
+    assert "api_key" not in r.json()["profile"]
+    assert r.json()["profile"]["has_key"] is True
+
+    # 缺模型名报错
+    assert c.post("/api/model-profiles", headers=h, json={"name": "x", "model": ""}).status_code == 400
+
+    # 更新（空 key 保持原值）
+    r = c.put(f"/api/model-profiles/{pid}", headers=h, json={"name": "火山引擎"})
+    assert r.status_code == 200 and r.json()["profile"]["name"] == "火山引擎"
+
+    # 激活
+    assert c.post(f"/api/model-profiles/{pid}/activate", headers=h).status_code == 200
+    assert c.get("/api/model-profiles", headers=h).json()["active_id"] == pid
+
+    # 删除
+    assert c.delete(f"/api/model-profiles/{pid}", headers=h).status_code == 200
+    assert c.delete("/api/model-profiles/nope", headers=h).status_code == 404
+
+
+def test_mcp_servers_crud(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    # 初始为空但结构完整
+    assert c.get("/api/mcp", headers=h).json()["servers"] == []
+
+    # 非法配置（缺 command/url）应 400
+    bad = c.post("/api/mcp", headers=h, json={"name": "bad", "config": {"timeout": 10}})
+    assert bad.status_code == 400
+
+    r = c.post("/api/mcp", headers=h, json={
+        "name": "fetch-server",
+        "config": {"url": "https://mcp.example/sse", "timeout": 30},
+    })
+    assert r.status_code == 200
+    assert c.get("/api/mcp", headers=h).json()["servers"][0]["transport"] == "http"
+
+    # 重名报错
+    dup = c.post("/api/mcp", headers=h, json={"name": "fetch-server", "config": {"url": "https://x"}})
+    assert dup.status_code == 400
+
+    assert c.post("/api/mcp/fetch-server/restart", headers=h).status_code == 200
+    assert c.delete("/api/mcp/fetch-server", headers=h).status_code == 200
+    assert c.delete("/api/mcp/fetch-server", headers=h).status_code == 404
+
+
+def test_skills_list_and_lifecycle(client) -> None:
+    c, ctrl = client
+    h = {"X-API-Token": "secret-token"}
+    listed = c.get("/api/skills", headers=h).json()["skills"]
+    assert any(s["name"] == "demo" for s in listed)
+
+    detail = c.get("/api/skills/demo", headers=h)
+    assert detail.status_code == 200 and detail.json()["name"] == "demo"
+    assert c.get("/api/skills/missing", headers=h).status_code == 404
+
+    # 安装（stub 用目录名）
+    r = c.post("/api/skills/install", headers=h, json={"source": "/tmp/my-skill"})
+    assert r.status_code == 200 and r.json()["name"] == "my-skill"
+
+    assert c.delete("/api/skills/my-skill", headers=h).status_code == 200
+    assert c.delete("/api/skills/my-skill", headers=h).status_code == 404
+
+
+def test_session_compaction(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    assert c.get("/api/session/tokens", headers=h).json()["tokens"] == 12345
+    r = c.post("/api/session/compact", headers=h)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["before_tokens"] == 12345
+    assert body["after_tokens"] < body["before_tokens"]
+    assert body["ok"] is True
