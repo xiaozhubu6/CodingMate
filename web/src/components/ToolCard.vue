@@ -1,9 +1,24 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ChatItem } from '../lib/types'
 
 const props = defineProps<{ item: ChatItem }>()
-const open = ref(!props.item.done) // 进行中的卡自动展开，完成后默认折叠
+// 进行中的卡自动展开以便看实时输出；一旦完成自动折叠成单行。
+// 用户手动点过之后尊重其选择，不再自动改展开态。
+const open = ref(!props.item.done)
+const userTouched = ref(false)
+
+watch(
+  () => props.item.done,
+  (done) => {
+    if (done && !userTouched.value) open.value = false
+  },
+)
+
+function toggle() {
+  userTouched.value = true
+  open.value = !open.value
+}
 
 const summary = computed(() => {
   const a = props.item.args ?? {}
@@ -28,7 +43,7 @@ const readOnly = computed(() => !props.item.isError && !['Edit', 'Write', 'Bash'
 
 <template>
   <div class="rounded-md border border-line bg-surface max-w-[860px] mb-1.5">
-    <button class="w-full h-[34px] px-3 flex items-center gap-2.5 font-mono text-xs text-left" @click="open = !open">
+    <button class="w-full h-[34px] px-3 flex items-center gap-2.5 font-mono text-xs text-left" @click="toggle">
       <span class="w-3.5 text-center" :class="item.done ? (item.isError ? 'text-danger' : 'text-ok') : 'text-accent dot-run'">
         {{ item.done ? (item.isError ? '✕' : '✓') : '◉' }}
       </span>
