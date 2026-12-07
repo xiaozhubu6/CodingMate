@@ -215,6 +215,26 @@ export async function newSession(): Promise<void> {
   if (app.state) app.state.session_id = id
 }
 
+export async function clearAllSessions(): Promise<void> {
+  const res = await api.clearSessions()
+  app.items = []
+  app.currentSessionId = res.current_id
+  if (app.state) app.state.session_id = res.current_id
+  await refreshSessions()
+}
+
+// 调起系统原生文件夹选择器（非输入路径），切换工作区后会话与注册表全部重建。
+export async function pickAndSwitchWorkspace(): Promise<void> {
+  const { path } = await api.workspacePick()
+  if (!path) return
+  await api.switchWorkspace(path)
+  const [state, { sessions }] = await Promise.all([api.state(), api.sessions()])
+  app.state = state
+  app.sessions = sessions
+  app.currentSessionId = state.session_id
+  app.items = await loadHistory(state.session_id)
+}
+
 export async function selectSession(id: string): Promise<void> {
   if (id === app.currentSessionId || app.running) return
   await api.loadSession(id)

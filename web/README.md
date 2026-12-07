@@ -27,6 +27,7 @@ src/
 │   ├── TopBar.vue          # 项目名/模型/权限/SSE 状态
 │   ├── SessionSidebar.vue  # 会话列表、搜索、新建/fork/删除
 │   ├── ChatStream.vue      # 聊天流、输入区、贴底滚动、审批吸顶提示
+│   ├── MarkdownText.vue    # 模型输出 markdown 渲染（先转义防注入，再 marked 解析）
 │   ├── ToolCard.vue        # 工具调用卡（默认折叠，进行中自动展开）
 │   ├── ApprovalCard.vue    # 审批卡（10 分钟倒计时，once/session/always/deny）
 │   ├── SettingsModal.vue   # 设置弹窗（⌘, 打开，Esc 关闭，四 tab）
@@ -38,7 +39,8 @@ src/
 ├── stores/
 │   ├── app.ts              # 聊天/会话/运行态，SSE 事件归并
 │   ├── settings.ts         # 设置弹窗开关与当前 tab
-│   └── connections.ts      # 连接配置与试连状态
+│   ├── connections.ts      # 连接配置与试连状态
+│   └── theme.ts            # 深/亮色主题（localStorage 持久化，data-theme 切换）
 └── App.vue         # 启动引导、鉴权失败态、全局错误提示、快捷键
 ```
 
@@ -51,3 +53,7 @@ src/
 - 工具卡的只读/写标签是前端静态分类；Ops 工具的只读由后端按参数动态判定，以审批卡为准。
 - 切换会话会经 `/api/sessions/{id}` 拉取历史 block，由 `lib/history.ts` 配对 tool_use/tool_result 回放为工具卡。
 - 连接试连失败不抛 HTTP 错误，返回 `{ok:false,error}` 供表单内联展示；编辑连接时空密码表示保持原密码。
+- 模型文本走 markdown 渲染（`MarkdownText.vue`），先 HTML 转义再解析，`*`/列表/代码块按格式呈现且杜绝脚本注入。
+- 颜色令牌是 RGB 通道（`--c-*`）+ Tailwind `rgb(var() / <alpha-value>)`，否则 `bg-accent/10` 这类透明度类不会生成；新增颜色必须沿用通道写法。
+- 工作区切换与新会话的文件夹选择走 `/api/workspace/pick` 原生对话框，不接受手输路径；切换工作区会重建工具注册表并清空审批记忆。
+- 切换到历史会话后直接发消息即续写（消息追加到该会话 JSONL）；`/api/sessions/clear` 清空当前工作区全部历史并自动开空白会话。

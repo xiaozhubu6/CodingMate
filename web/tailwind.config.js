@@ -4,21 +4,27 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: 'var(--bg)',
-        surface: 'var(--surface)',
-        'surface-2': 'var(--surface-2)',
-        'surface-3': 'var(--surface-3)',
-        line: 'var(--border)',
-        'line-strong': 'var(--border-strong)',
-        ink: 'var(--text)',
-        'ink-strong': 'var(--text-strong)',
-        muted: 'var(--muted)',
-        faint: 'var(--faint)',
-        accent: 'var(--accent)',
-        ok: 'var(--green)',
-        warn: 'var(--amber)',
-        danger: 'var(--red)',
-        violet: 'var(--purple)',
+        bg: 'rgb(var(--c-bg) / <alpha-value>)',
+        surface: {
+          DEFAULT: 'rgb(var(--c-surface) / <alpha-value>)',
+          2: 'rgb(var(--c-surface-2) / <alpha-value>)',
+          3: 'rgb(var(--c-surface-3) / <alpha-value>)',
+        },
+        line: {
+          DEFAULT: 'rgb(var(--c-border) / <alpha-value>)',
+          strong: 'rgb(var(--c-border-strong) / <alpha-value>)',
+        },
+        ink: {
+          DEFAULT: 'rgb(var(--c-text) / <alpha-value>)',
+          strong: 'rgb(var(--c-text-strong) / <alpha-value>)',
+        },
+        muted: 'rgb(var(--c-muted) / <alpha-value>)',
+        faint: 'rgb(var(--c-faint) / <alpha-value>)',
+        accent: 'rgb(var(--c-accent) / <alpha-value>)',
+        ok: 'rgb(var(--c-green) / <alpha-value>)',
+        warn: 'rgb(var(--c-amber) / <alpha-value>)',
+        danger: 'rgb(var(--c-red) / <alpha-value>)',
+        violet: 'rgb(var(--c-purple) / <alpha-value>)',
       },
       fontFamily: {
         sans: 'var(--sans)',

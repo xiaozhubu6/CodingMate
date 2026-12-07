@@ -3,6 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 import { app, sendMessage, stopTurn } from '../stores/app'
 import ToolCard from './ToolCard.vue'
 import ApprovalCard from './ApprovalCard.vue'
+import MarkdownText from './MarkdownText.vue'
 
 const draft = ref('')
 const scroller = ref<HTMLElement | null>(null)
@@ -57,7 +58,7 @@ function onScroll() {
           </div>
         </div>
 
-        <p v-else-if="item.kind === 'text'" class="text-ink max-w-[760px] mb-2">{{ item.text }}</p>
+        <MarkdownText v-else-if="item.kind === 'text'" :source="item.text ?? ''" class="max-w-[760px] mb-2" />
         <p v-else-if="item.kind === 'thinking'" class="text-muted text-xs italic max-w-[760px] mb-2 border-l-2 border-line pl-3 py-0.5">
           {{ item.text }}
         </p>

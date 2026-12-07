@@ -55,6 +55,14 @@ export const api = {
   model: () => request<ModelInfo>('/api/model'),
   sessions: () => request<{ sessions: SessionMeta[] }>('/api/sessions'),
   sessionDetail: (id: string) => request<SessionDetail>(`/api/sessions/${id}`),
+  clearSessions: () =>
+    request<{ ok: boolean; removed: number; current_id: string }>('/api/sessions/clear', { method: 'POST' }),
+  workspacePick: () => request<{ path: string | null }>('/api/workspace/pick', { method: 'POST' }),
+  switchWorkspace: (path: string) =>
+    request<{ ok: boolean; workspace: string }>('/api/workspace', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
   newSession: () => request<{ id: string }>('/api/sessions', { method: 'POST' }),
   loadSession: (id: string) => request<{ ok: boolean }>(`/api/sessions/${id}/load`, { method: 'POST' }),
   deleteSession: (id: string) =>
