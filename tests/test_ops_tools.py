@@ -78,7 +78,12 @@ def test_registry_has_five_ops_tools() -> None:
     for name in ("OpsSql", "OpsRedis", "OpsEsSearch", "OpsDocker", "OpsRemoteExec"):
         tool = registry.get(name)
         assert tool is not None and tool.description and tool.input_schema["type"] == "object"
-    assert len(registry.all()) == 53
+    assert len(registry.all()) == 54
+    # Browser 是混合读写工具：注册存在且按 action 动态判定只读
+    browser = registry.get("Browser")
+    assert browser is not None
+    assert browser.read_only_for({"action": "navigate"}) is True
+    assert browser.read_only_for({"action": "click"}) is False
 
 
 def test_sql_tool_classification_and_approval(ctx, monkeypatch) -> None:

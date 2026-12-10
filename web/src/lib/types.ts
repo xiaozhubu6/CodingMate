@@ -48,6 +48,7 @@ export interface StreamEvent {
   args?: Record<string, unknown>
   output?: string
   is_error?: boolean
+  read_only?: boolean
   text?: string
   reason?: string
   error?: string
@@ -69,6 +70,8 @@ export interface ChatItem {
   isError?: boolean
   done?: boolean
   startedAt?: number
+  // 引擎按工具 + 参数判定的只读标记（Browser 等混合读写工具按 action 变化）
+  readOnly?: boolean
   // 审批卡
   approvalId?: string
   decided?: boolean

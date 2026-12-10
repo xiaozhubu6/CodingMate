@@ -34,6 +34,7 @@ class HttpEventSink(EventSink):
                 "id": call.id,
                 "name": call.name,
                 "args": call.arguments,
+                "read_only": self.bridge.tool_is_read_only(call.name, call.arguments),
             }
         )
 
@@ -154,6 +155,20 @@ class ServerBridge:
 
     def stop(self) -> None:
         self.cancel.set()
+
+    def tool_is_read_only(self, name: str, args: dict[str, Any]) -> bool:
+        """Ask the registered tool, honoring per-call read_only_for (e.g. Browser)."""
+        registry = getattr(self.controller, "registry", None)
+        tool = registry.get(name) if registry is not None else None
+        if tool is None:
+            return False
+        per_call = getattr(tool, "read_only_for", None)
+        if per_call is not None:
+            try:
+                return bool(per_call(args))
+            except Exception:  # noqa: BLE001 - 判定失败按写操作处理，更安全
+                return False
+        return bool(getattr(tool, "read_only", False))
 
     def decide(self, approval_id: str, decision: str) -> bool:
         reply = self.pending.get(approval_id)

@@ -27,18 +27,30 @@ const summary = computed(() => {
     return ''
   }
   return (
-    pick(['sql', 'command', 'pattern', 'query', 'path', 'file_path', 'prompt', 'url']) ||
+    pick(['sql', 'command', 'pattern', 'query', 'path', 'file_path', 'prompt', 'url', 'action', 'selector']) ||
     Object.entries(a).map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' ').slice(0, 80)
   )
 })
 
 const target = computed(() => {
   const a = props.item.args ?? {}
-  return String(a.profile ?? a.database ?? a.container ?? a.name ?? a.workspace ?? '工作区')
+  return String(a.profile ?? a.database ?? a.container ?? a.name ?? a.goal ?? a.workspace ?? '工作区')
 })
 
 const isOps = computed(() => (props.item.name ?? '').startsWith('Ops'))
-const readOnly = computed(() => !props.item.isError && !['Edit', 'Write', 'Bash', 'NotebookEdit'].includes(props.item.name ?? '') && !isOps ? true : undefined)
+const BROWSER_READ_ACTIONS = ['status', 'snapshot', 'navigate', 'screenshot']
+const readOnly = computed(() => {
+  // 实时事件带引擎的权威判定（Browser 按 action 区分读写）。
+  if (props.item.readOnly !== undefined) return props.item.readOnly ? true : undefined
+  // 历史回放没有该标记：Browser 按 action 兜底，其余沿用工具名规则。
+  if (props.item.name === 'Browser') {
+    const action = String((props.item.args ?? {}).action ?? '')
+    return BROWSER_READ_ACTIONS.includes(action) ? true : undefined
+  }
+  return !props.item.isError && !['Edit', 'Write', 'Bash', 'NotebookEdit'].includes(props.item.name ?? '') && !isOps.value
+    ? true
+    : undefined
+})
 </script>
 
 <template>

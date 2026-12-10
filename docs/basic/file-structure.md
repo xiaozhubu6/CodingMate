@@ -43,6 +43,7 @@ codingAgent/
 │   │   ├── registry.py        # 工具清单唯一装配点
 │   │   ├── files.py shell.py git.py search.py web.py notebook.py lsp.py …
 │   │   ├── tasks.py workers.py cron.py agent.py plan.py ask.py …
+│   │   ├── browser.py        # Browser 工具：经 ego-browser CLI 操控 Ego Lite 浏览器
 │   │   └── ops.py             # 运维五件套工具（OpsSql/Redis/EsSearch/Docker/RemoteExec）
 │   ├── security/              # 安全层
 │   │   ├── policy.py / policy_engine.py   # 权限模式与规则引擎

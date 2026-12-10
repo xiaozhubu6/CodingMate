@@ -76,6 +76,7 @@ function handleEvent(e: StreamEvent) {
         args: e.args ?? {},
         done: false,
         startedAt: e.ts,
+        readOnly: e.read_only,
       })
       break
     case 'tool_result': {

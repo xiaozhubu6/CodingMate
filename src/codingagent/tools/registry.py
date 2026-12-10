@@ -6,6 +6,7 @@ from typing import Any, Iterable
 
 from codingagent.tools.agent import AgentTool
 from codingagent.tools.base import Tool
+from codingagent.tools.browser import BrowserTool
 from codingagent.tools.cron import CronCreateTool, CronDeleteTool, CronListTool
 from codingagent.tools.files import EditTool, GlobTool, GrepTool, ReadTool, WriteTool
 from codingagent.tools.git import (
@@ -155,5 +156,6 @@ def default_registry() -> ToolRegistry:
             OpsEsSearchTool(),
             OpsDockerTool(),
             OpsRemoteExecTool(),
+            BrowserTool(),
         ]
     )
