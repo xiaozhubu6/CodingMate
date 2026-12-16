@@ -127,11 +127,6 @@ function dropProject(path: string) {
   if (path === currentPath.value) return
   removeProject(path)
 }
-
-async function forkHere(id: string) {
-  await forkSession(id)
-  emit('navigate')
-}
 </script>
 
 <template>

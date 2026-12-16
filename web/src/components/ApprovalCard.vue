@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ChatItem, Decision } from '../lib/types'
 import { decide } from '../stores/app'
-import Icon from './Icon.vue'
 
 const props = defineProps<{ item: ChatItem }>()
 const remain = ref(600)

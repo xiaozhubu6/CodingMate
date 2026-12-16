@@ -3,9 +3,9 @@ import { app } from '../stores/app'
 </script>
 
 <template>
-  <footer class="h-7 shrink-0 flex items-center gap-3 sm:gap-4 px-3 sm:px-3.5 bg-surface border-t border-line font-mono text-[10.5px] sm:text-[11px] text-muted whitespace-nowrap">
+  <footer class="h-7 shrink-0 flex items-center gap-4 px-3.5 bg-surface border-t border-line font-mono text-[11px] text-muted">
     <span v-if="app.running" class="text-accent inline-flex items-center gap-1.5">
-      <i class="w-[7px] h-[7px] rounded-full bg-accent dot-run" />运行中
+      <i class="w-[7px] h-[7px] rounded-full bg-accent dot-run" />turn 运行中
     </span>
     <span v-else-if="app.pendingApprovalId" class="text-accent inline-flex items-center gap-1.5">
       <i class="w-[7px] h-[7px] rounded-full bg-accent" />等待确认

@@ -326,19 +326,11 @@ export async function removeSession(id: string): Promise<void> {
   await refreshSessions()
 }
 
-export async function forkSession(id: string): Promise<void> {
-  if (!id || app.running) return
-  try {
-    const forked = await api.fork(id)
-    app.currentSessionId = forked.id
-    if (app.state) app.state.session_id = forked.id
-    app.items = await loadHistory(forked.id)
-    await refreshSessions()
-  } catch (err) {
-    app.globalError = err instanceof ApiError ? err.message : '分支会话失败'
-  }
-}
-
-export function forkCurrent(): Promise<void> {
-  return forkSession(app.currentSessionId)
+export async function forkCurrent(): Promise<void> {
+  if (!app.currentSessionId || app.running) return
+  const forked = await api.fork(app.currentSessionId)
+  app.currentSessionId = forked.id
+  if (app.state) app.state.session_id = forked.id
+  app.items = await loadHistory(forked.id)
+  await refreshSessions()
 }

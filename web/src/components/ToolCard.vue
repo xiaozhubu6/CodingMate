@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { ChatItem } from '../lib/types'
-import Icon from './Icon.vue'
 
 const props = defineProps<{ item: ChatItem }>()
 const emit = defineEmits<{ jump: [toolId: string] }>()

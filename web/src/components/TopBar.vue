@@ -111,27 +111,6 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
     <span class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-line bg-surface-2 text-muted">
       {{ app.model?.resolved_model ?? '—' }}
     </span>
-
-    <button
-      class="pill-button hidden md:inline-flex max-w-[230px]"
-      :title="`模型：${app.model?.resolved_model ?? '—'}（点击设置）`"
-      @click="openSettings('models')"
-    >
-      <Icon name="cpu" :size="12" class="text-faint" />
-      <span class="text-faint hidden xl:inline">model</span>
-      <b class="min-w-0 truncate text-ink font-medium">{{ app.model?.resolved_model ?? '—' }}</b>
-    </button>
-
-    <button
-      class="pill-button hidden lg:inline-flex"
-      title="权限模式（点击设置）"
-      @click="openSettings('permissions')"
-    >
-      <Icon name="shield" :size="12" class="text-faint" />
-      <span class="text-faint hidden xl:inline">perm</span>
-      <b class="text-ink font-medium">{{ permLabel[app.state?.permission_mode ?? ''] ?? '—' }}</b>
-    </button>
-
     <span class="flex-1" />
     <span class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-line bg-surface-2 text-muted">
       <i class="w-1.5 h-1.5 rounded-full bg-ok" />
@@ -140,17 +119,11 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
     <span class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-line bg-surface-2 text-muted">
       Skills {{ skillCount }}
     </span>
-
     <button
       class="h-[26px] min-w-[26px] px-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-2 border border-transparent hover:border-line font-mono text-[11px]"
       title="命令面板（⌘K）"
-      aria-label="打开命令面板"
       @click="openPalette()"
-    >
-      <Icon name="search" :size="15" class="sm:hidden" />
-      <span class="hidden sm:inline text-[11px] text-muted">⌘K</span>
-    </button>
-
+    >⌘K</button>
     <button
       class="w-[26px] h-[26px] rounded-md text-muted hover:text-ink hover:bg-surface-2 border border-transparent hover:border-line"
       :title="themeUi.theme === 'dark' ? '切换到亮色' : '切换到深色'"
