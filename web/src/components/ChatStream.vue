@@ -18,7 +18,14 @@ async function submit() {
   const text = draft.value
   if (!text.trim() || app.running) return
   draft.value = ''
+  resetTextareaHeight()
   await sendMessage(text)
+}
+
+async function useSuggestion(text: string) {
+  if (app.running) return
+  draft.value = text
+  await submit()
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -53,11 +60,14 @@ async function compact() {
 
 let stickToBottom = true
 watch(
-  () => app.items.map((i) => (i.text ?? '') + (i.output ?? '')).join('|'),
+  () => app.items.map((i) => `${i.key}:${i.text?.length ?? 0}:${i.output?.length ?? 0}:${i.done ? 1 : 0}`).join('|'),
   async () => {
     await nextTick()
     const el = scroller.value
-    if (el && stickToBottom) el.scrollTop = el.scrollHeight
+    if (el && stickToBottom) {
+      el.scrollTop = el.scrollHeight
+      showJump.value = false
+    }
   },
 )
 watch(
@@ -70,7 +80,22 @@ watch(
 function onScroll() {
   const el = scroller.value
   if (!el) return
-  stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+  stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 72
+  showJump.value = !stickToBottom
+}
+
+function jumpToBottom() {
+  const el = scroller.value
+  if (!el) return
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
+  stickToBottom = true
+  showJump.value = false
+}
+
+// 同一轮里的工具卡、正文共用头像与名称，避免每张卡都重复一遍。
+function showAgentMeta(index: number): boolean {
+  return index === 0 || app.items[index - 1].kind === 'user'
 }
 
 function jumpBash(toolId?: string) {
@@ -194,6 +219,134 @@ const projectName = () => app.state?.workspace.split('/').filter(Boolean).pop() 
             >↑</button>
           </div>
         </div>
+
+        <template v-for="(item, index) in app.items" :key="item.key">
+          <!-- 用户：右侧 -->
+          <div v-if="item.kind === 'user'" class="message-in flex flex-row-reverse gap-2.5 sm:gap-3 mb-6">
+            <div class="w-[30px] h-[30px] rounded-lg shrink-0 hidden sm:grid place-items-center text-[12px] font-semibold bg-surface-3 border border-line-strong text-ink">
+              我
+            </div>
+            <div class="flex flex-col items-end max-w-[90%] sm:max-w-[78%]">
+              <div class="text-[10.5px] text-faint font-mono mb-1.5">你</div>
+              <div class="rounded-2xl rounded-tr-[4px] px-4 py-2.5 bg-accent/10 border border-accent/25 text-ink-strong">
+                <span class="text-[13px] leading-6 whitespace-pre-wrap break-words">{{ item.text }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI：左侧，头像 + 列；同一轮工具卡共享头像列 -->
+          <div
+            v-else
+            class="message-in flex gap-2.5 sm:gap-3"
+            :class="showAgentMeta(index) ? 'mb-6' : 'mb-2'"
+          >
+            <div
+              v-if="showAgentMeta(index)"
+              class="w-[30px] h-[30px] rounded-lg shrink-0 hidden sm:grid place-items-center font-mono bg-accent/10 border border-accent/30 text-accent"
+            >
+              <Icon name="sparkles" :size="15" />
+            </div>
+            <div v-else class="w-[30px] shrink-0 hidden sm:block" />
+
+            <div class="flex flex-col min-w-0 max-w-full flex-1">
+              <div v-if="showAgentMeta(index)" class="text-[10.5px] text-faint font-mono mb-1.5">
+                基础设施 Copilot
+              </div>
+
+              <div v-if="item.kind === 'text'" class="rounded-xl rounded-tl-[4px] px-4 py-3.5 bg-surface border border-line">
+                <MarkdownText :source="item.text ?? ''" />
+              </div>
+              <p v-else-if="item.kind === 'thinking'" class="text-muted text-xs italic border-l-2 border-line pl-3 py-0.5 max-w-[760px]">
+                {{ item.text }}
+              </p>
+              <p v-else-if="item.kind === 'notice'" class="text-faint text-xs font-mono max-w-[760px]">· {{ item.text }}</p>
+              <div v-else-if="item.kind === 'error'" class="text-danger text-xs max-w-[760px] bg-danger/10 border border-danger/30 rounded-lg px-3 py-2">
+                {{ item.text }}
+              </div>
+
+              <ToolCard v-else-if="item.kind === 'tool'" :item="item" />
+              <ApprovalCard v-else-if="item.kind === 'approval'" :item="item" />
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <button
+      v-if="showJump"
+      class="absolute left-1/2 -translate-x-1/2 bottom-[142px] z-10 h-7 px-3 rounded-full border border-line-strong bg-surface/95 text-muted text-[11px] font-mono shadow-lg backdrop-blur hover:text-ink hover:border-accent/40 inline-flex items-center gap-1"
+      @click="jumpToBottom"
+    >
+      <Icon name="chevron-down" :size="12" />回到底部
+    </button>
+
+    <div class="relative z-10 px-3 sm:px-6 lg:px-8 pb-3 sm:pb-4">
+      <div class="mx-auto w-full max-w-[940px]">
+        <!-- 审批吸顶提示 -->
+        <div
+          v-if="app.pendingApprovalId"
+          class="mb-2 h-8 rounded-lg bg-warn/10 border border-warn/35 flex items-center px-3 text-warn font-mono text-[11px] sm:text-[11.5px]"
+        >
+          <Icon name="alert" :size="13" class="mr-1.5 shrink-0" />
+          <span class="truncate">有一个写操作等待审批，引擎已暂停 · 10 分钟无操作将自动拒绝</span>
+        </div>
+
+        <div
+          class="rounded-2xl border bg-surface px-3.5 sm:px-4 py-3 shadow-[0_10px_36px_rgba(0,0,0,.16)] transition-all"
+          :class="app.running
+            ? 'border-line-strong'
+            : 'border-line-strong/80 focus-within:border-accent/55 focus-within:shadow-[0_0_0_3px_rgba(94,200,248,.08),0_10px_36px_rgba(0,0,0,.18)]'"
+        >
+          <textarea
+            ref="textareaEl"
+            v-model="draft"
+            rows="2"
+            class="w-full bg-transparent outline-none resize-none text-[13px] leading-6 text-ink placeholder:text-faint/90 max-h-[168px]"
+            :placeholder="app.running ? 'Agent 正在执行，可中断后继续输入…' : '输入任务，Enter 发送 / Shift+Enter 换行'"
+            @keydown="onKeydown"
+            @input="autoGrow"
+          />
+          <div class="flex items-center gap-x-3 gap-y-2 mt-1.5 min-h-8">
+            <span class="hidden md:inline font-mono text-[10.5px] text-faint whitespace-nowrap">
+              Enter 发送 · Shift+Enter 换行
+            </span>
+            <template v-if="sessionTokens !== null">
+              <span class="font-mono text-[10.5px] text-faint whitespace-nowrap">
+                上下文 <b class="text-muted font-medium">{{ sessionTokens.toLocaleString() }}</b>
+              </span>
+              <button
+                class="font-mono text-[10.5px] text-faint hover:text-accent disabled:opacity-40 transition-colors whitespace-nowrap"
+                :disabled="app.running || compacting"
+                title="裁剪旧工具输出并在超阈值时生成摘要，节省 token"
+                @click="compact"
+              >{{ compacting ? '压缩中…' : '压缩' }}</button>
+              <span v-if="compactMsg" class="font-mono text-[10.5px] text-ok truncate">{{ compactMsg }}</span>
+            </template>
+            <span class="flex-1" />
+            <button
+              v-if="app.running"
+              class="h-8 px-3.5 rounded-lg border border-danger/45 bg-danger/10 text-danger text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-danger/20 active:scale-[.98] transition-all whitespace-nowrap"
+              @click="stopTurn"
+            >
+              <Icon name="stop" :size="12" />中断任务
+            </button>
+            <button
+              v-else
+              class="h-8 px-4 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 active:scale-[.98] transition-all whitespace-nowrap"
+              :class="canSend
+                ? 'bg-accent text-[#04121a] hover:brightness-110 shadow-[0_4px_16px_rgba(94,200,248,.18)]'
+                : 'bg-surface-2 text-faint border border-line cursor-not-allowed'"
+              :disabled="!canSend"
+              @click="submit"
+            >
+              发送
+              <Icon name="send" :size="13" />
+            </button>
+          </div>
+        </div>
+        <p class="hidden sm:block text-center text-[10px] text-faint/80 mt-2">
+          写操作需经审批 · AI 生成内容请核对
+        </p>
       </div>
     </main>
 

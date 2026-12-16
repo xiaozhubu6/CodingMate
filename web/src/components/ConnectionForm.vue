@@ -61,7 +61,7 @@ async function save() {
     <div class="text-ink-strong text-[13px] font-semibold mb-3">
       {{ editing ? `编辑连接 · ${editing.name}` : '新建连接' }}
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label class="block font-mono text-[10.5px] text-faint tracking-wide mb-1">类型</label>
         <select v-model="form.kind" :disabled="!!editing" class="w-full h-8 rounded-[5px] bg-surface-2 border border-line-strong px-2.5 font-mono text-xs text-ink outline-none disabled:opacity-50">

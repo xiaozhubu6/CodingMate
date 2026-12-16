@@ -41,13 +41,14 @@ function closeForm() {
 
 <template>
   <div>
-    <div class="flex justify-between items-center mb-2.5">
-      <p class="text-faint text-[11.5px]">凭据加密存储于 connections.json（0600），回显自动打码；Agent 的 Ops 工具共用这些配置。</p>
-      <button class="h-7 px-3 rounded border border-accent/40 bg-accent/10 text-accent font-mono text-[11px] shrink-0 ml-3"
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 mb-3">
+      <p class="text-faint text-[11.5px] leading-5">凭据加密存储于 connections.json（0600），回显自动打码；Agent 的 Ops 工具共用这些配置。</p>
+      <button class="h-7 px-3 rounded-lg border border-accent/40 bg-accent/10 text-accent font-mono text-[11px] shrink-0 self-start"
         @click="startCreate('redis')">＋ 新建连接</button>
     </div>
 
-    <table class="w-full border-collapse font-mono text-[11.5px]">
+    <div class="overflow-x-auto -mx-1 px-1">
+    <table class="w-full min-w-[640px] border-collapse font-mono text-[11.5px]">
       <thead>
         <tr class="text-faint">
           <th class="text-left font-medium py-1.5 px-2 border-b border-line-strong">类型</th>
@@ -73,6 +74,7 @@ function closeForm() {
         </tr>
       </tbody>
     </table>
+    </div>
     <div v-if="connState.profiles.length === 0 && !showForm" class="py-8 text-center text-faint text-xs">
       还没有连接，新建一个让 Agent 能排查数据库、缓存或远程主机
     </div>

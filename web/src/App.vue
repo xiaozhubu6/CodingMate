@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { app, bootstrap } from './stores/app'
 import { clampLayoutToViewport, layout, resetLayout, saveLayout, setLayout } from './stores/layout'
 import SplitHandle from './components/SplitHandle.vue'
@@ -13,6 +13,18 @@ import WorkPanel from './components/WorkPanel.vue'
 import StatusBar from './components/StatusBar.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import CommandPalette from './components/CommandPalette.vue'
+import Icon from './components/Icon.vue'
+
+const desktopSidebarOpen = ref(true)
+const mobileSidebarOpen = ref(false)
+
+function toggleSidebar() {
+  if (window.matchMedia('(max-width: 1023px)').matches) {
+    mobileSidebarOpen.value = !mobileSidebarOpen.value
+  } else {
+    desktopSidebarOpen.value = !desktopSidebarOpen.value
+  }
+}
 
 onMounted(() => {
   bootstrap().then(() => {
@@ -33,9 +45,13 @@ function onKeydown(e: KeyboardEvent) {
   } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
     e.preventDefault()
     openSettings()
+  } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+    e.preventDefault()
+    toggleSidebar()
   } else if (e.key === 'Escape') {
     if (paletteUi.open) closePalette()
     else if (settingsUi.open) closeSettings()
+    else if (mobileSidebarOpen.value) mobileSidebarOpen.value = false
   }
 }
 </script>
@@ -50,7 +66,7 @@ function onKeydown(e: KeyboardEvent) {
 
     <template v-else-if="app.authError">
       <div class="col-span-full row-span-full grid place-items-center bg-bg text-center px-6">
-        <div>
+        <div class="max-w-md">
           <p class="text-danger font-mono text-sm mb-2">✕ {{ app.authError }}</p>
           <p class="text-faint text-xs">本界面只接受桌面应用带 token 打开的入口，请从 CodingMate 应用启动。</p>
         </div>
@@ -83,7 +99,7 @@ function onKeydown(e: KeyboardEvent) {
           {{ app.globalError }}
           <button class="ml-3 text-faint hover:text-ink" @click="app.globalError = ''">✕</button>
         </div>
-      </transition>
+      </Transition>
     </template>
   </div>
 </template>
@@ -91,7 +107,7 @@ function onKeydown(e: KeyboardEvent) {
 <style scoped>
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s;
+  transition: opacity 0.18s ease;
 }
 .fade-enter-from,
 .fade-leave-to {

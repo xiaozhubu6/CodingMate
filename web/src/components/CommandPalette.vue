@@ -15,6 +15,7 @@ import { openSettings } from '../stores/settings'
 import { toggleTheme } from '../stores/theme'
 import { filterCommands, groupOrder } from '../lib/commands'
 import { api } from '../lib/api'
+import Icon from './Icon.vue'
 
 interface Command {
   id: string
@@ -174,18 +175,21 @@ function commandsInGroup(group: string) {
 </script>
 
 <template>
-  <div v-if="paletteUi.open" class="absolute inset-0 z-40 bg-black/55" @click.self="closePalette">
-    <div class="absolute top-[12%] left-1/2 -translate-x-1/2 w-[680px] max-h-[70%] flex flex-col bg-surface border border-line-strong rounded-[10px] overflow-hidden shadow-2xl">
+  <div v-if="paletteUi.open" class="fixed inset-0 z-[70] bg-black/55 backdrop-blur-[2px] p-3 sm:p-6" @click.self="closePalette">
+    <div class="pop-in absolute top-[10%] sm:top-[12%] left-1/2 -translate-x-1/2 w-[calc(100%-24px)] sm:w-[680px] max-h-[72%] flex flex-col bg-surface border border-line-strong rounded-xl overflow-hidden shadow-2xl">
       <div class="flex items-center gap-2.5 px-4 py-3.5 border-b border-line">
-        <span class="text-accent font-mono">⌘K</span>
+        <span class="text-accent"><Icon name="command" :size="17" /></span>
         <input
           ref="inputEl"
           v-model="paletteUi.query"
-          class="flex-1 bg-transparent border-none outline-none text-[14px] font-mono text-ink-strong placeholder:text-faint"
+          class="flex-1 min-w-0 bg-transparent border-none outline-none text-[14px] font-mono text-ink-strong placeholder:text-faint"
           placeholder="搜索命令或会话…"
           @keydown="onKeydown"
         />
-        <kbd class="font-mono text-[10px] text-faint border border-line-strong rounded px-1.5 py-0.5">ESC</kbd>
+        <kbd class="hidden sm:inline font-mono text-[10px] text-faint border border-line-strong rounded px-1.5 py-0.5">ESC</kbd>
+        <button class="icon-button !h-7 !w-7 sm:hidden" aria-label="关闭命令面板" @click="closePalette">
+          <Icon name="x" :size="15" />
+        </button>
       </div>
 
       <div class="overflow-y-auto py-2">
