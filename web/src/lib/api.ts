@@ -10,7 +10,7 @@ import type {
   SkillInfo,
   StateInfo,
 } from './types'
-import type { CompactResult } from './types'
+import type { CompactResult, TokenStats, UsageStats } from './types'
 
 // 令牌只保存在内存，来自入口 URL 的 ?token=；不落 localStorage。
 let token = new URLSearchParams(location.search).get('token') ?? ''
@@ -58,10 +58,21 @@ export const api = {
   state: () => request<StateInfo>('/api/state'),
   model: () => request<ModelInfo>('/api/model'),
   sessions: () => request<{ sessions: SessionMeta[] }>('/api/sessions'),
+  sessionsFor: (workspace: string) =>
+    request<{ sessions: SessionMeta[] }>(
+      `/api/sessions?workspace=${encodeURIComponent(workspace)}`,
+    ),
   sessionDetail: (id: string) => request<SessionDetail>(`/api/sessions/${id}`),
   clearSessions: () =>
     request<{ ok: boolean; removed: number; current_id: string }>('/api/sessions/clear', { method: 'POST' }),
   workspacePick: () => request<{ path: string | null }>('/api/workspace/pick', { method: 'POST' }),
+  filesTree: () => request<{ tree: unknown[] }>('/api/files/tree'),
+  filesDelete: (path: string) =>
+    request<{ ok: boolean }>('/api/files/delete', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+  gitDiff: () => request<{ diff?: string; [key: string]: unknown }>('/api/git/diff'),
   switchWorkspace: (path: string) =>
     request<{ ok: boolean; workspace: string }>('/api/workspace', {
       method: 'POST',
@@ -144,12 +155,16 @@ export const api = {
     request<{ ok: boolean; resolved_model: string }>(`/api/model-profiles/${id}/activate`, { method: 'POST' }),
 
   // MCP
-  mcpList: () => request<{ servers: McpServer[]; problems: string[] }>('/api/mcp'),
+  mcpList: (probe = false) =>
+    request<{ servers: McpServer[]; problems: string[] }>(`/api/mcp${probe ? '?probe=1' : ''}`),
   mcpAdd: (name: string, config: Record<string, unknown>) =>
     request<{ ok: boolean }>('/api/mcp', { method: 'POST', body: JSON.stringify({ name, config }) }),
   mcpDelete: (name: string) => request<{ ok: boolean }>(`/api/mcp/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   mcpRestart: (name: string) =>
-    request<Record<string, unknown>>(`/api/mcp/${encodeURIComponent(name)}/restart`, { method: 'POST' }),
+    request<{ status?: string; detail?: string }>(
+      `/api/mcp/${encodeURIComponent(name)}/restart`,
+      { method: 'POST' },
+    ),
 
   // Skills
   skillsList: () => request<{ skills: SkillInfo[] }>('/api/skills'),
@@ -160,7 +175,8 @@ export const api = {
   skillUninstall: (name: string) =>
     request<{ ok: boolean }>(`/api/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 
-  // 压缩
-  sessionTokens: () => request<{ tokens: number }>('/api/session/tokens'),
+  // 压缩 / token 统计
+  sessionTokens: () => request<TokenStats>('/api/session/tokens'),
+  usageStats: () => request<UsageStats>('/api/usage'),
   compactSession: () => request<CompactResult>('/api/session/compact', { method: 'POST' }),
 }

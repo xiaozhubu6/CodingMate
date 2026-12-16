@@ -1,0 +1,22 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "versions": [
+    "v001",
+    "v002",
+    "v003",
+    "v004",
+    "v005",
+    "v006",
+    "v007",
+    "v008",
+    "v009",
+    "v010",
+    "v011"
+  ],
+  "currentFinal": {
+    "version": "v011",
+    "option": "option-01",
+    "file": "v011/option-01-final.png",
+    "sha256": "97bf01dd237112abb445ad4bc719ccd8f9068b5d7c444d28309a51cb1a149037"
+  }
+}

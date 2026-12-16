@@ -200,19 +200,39 @@ class SessionStore:
         if not directory.exists():
             return []
         sessions: list[dict] = []
+        expected = str(workspace.resolve())
         for path in directory.glob("*.jsonl"):
-            try:
-                first = path.read_text(encoding="utf-8").splitlines()[0]
-                meta = json.loads(first)
-            except (OSError, IndexError, json.JSONDecodeError):
+            meta = self._read_meta(path)
+            if meta is None:
                 continue
-            if meta.get("type") != "meta":
-                continue
-            if meta.get("workspace") != str(workspace.resolve()):
+            if meta.get("workspace") != expected:
                 continue
             sessions.append(meta)
         sessions.sort(key=lambda m: m.get("created_at", 0), reverse=True)
         return sessions
+
+    def list_all_meta(self) -> list[dict]:
+        """Scan every project for session meta (usage aggregation, no message bodies)."""
+        if not self.root.exists():
+            return []
+        sessions: list[dict] = []
+        for path in self.root.glob("*/sessions/*.jsonl"):
+            meta = self._read_meta(path)
+            if meta is not None:
+                sessions.append(meta)
+        sessions.sort(key=lambda m: m.get("created_at", 0), reverse=True)
+        return sessions
+
+    @staticmethod
+    def _read_meta(path: Path) -> dict | None:
+        try:
+            first = path.read_text(encoding="utf-8").splitlines()[0]
+            meta = json.loads(first)
+        except (OSError, IndexError, json.JSONDecodeError):
+            return None
+        if meta.get("type") != "meta":
+            return None
+        return meta
 
     def search(
         self,

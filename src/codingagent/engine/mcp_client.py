@@ -427,6 +427,7 @@ class McpManager:
             for config in configs
         }
         self.errors: list[str] = []
+        self._health_cache: dict[str, dict[str, str]] = {}
         # Optional handler for server-initiated sampling/createMessage.
         self.sampling_handler: Any = None
 
@@ -443,10 +444,22 @@ class McpManager:
                 server.sampling_handler = self.sampling_handler
             try:
                 server.start()
+                # initialize 成功即可视为可用；完整 ping 留给显式 probe，避免启动/列表卡住。
+                self._health_cache[name] = {"status": "healthy", "detail": "已连接"}
             except (McpError, OSError) as exc:
                 # Degraded mode: drop the failed server but keep the rest running.
                 self.errors.append(f"{name} 启动失败（已降级跳过）：{exc}")
                 self.servers.pop(name, None)
+                self._health_cache[name] = {"status": "down", "detail": str(exc)[:200]}
+
+    def cached_health(self) -> dict[str, dict[str, str]]:
+        """上次探测/启动结果，不发网络请求。"""
+        report: dict[str, dict[str, str]] = {}
+        for name in self.servers:
+            report[name] = dict(
+                self._health_cache.get(name) or {"status": "unknown", "detail": "尚未探测"}
+            )
+        return report
 
     def healthcheck(self) -> dict[str, dict[str, str]]:
         report: dict[str, dict[str, str]] = {}
@@ -455,6 +468,7 @@ class McpManager:
                 report[name] = server.health()
             except (McpError, OSError) as exc:
                 report[name] = {"status": "unhealthy", "detail": str(exc)[:200]}
+            self._health_cache[name] = dict(report[name])
         return report
 
     def restart(self, name: str) -> dict[str, str]:
@@ -472,9 +486,16 @@ class McpManager:
             server.start()
         except (McpError, OSError) as exc:
             self.errors.append(f"{name} 重启失败：{exc}")
-            return {"status": "down", "detail": str(exc)[:200]}
+            result = {"status": "down", "detail": str(exc)[:200]}
+            self._health_cache[name] = dict(result)
+            return result
         self.servers[name] = server
-        return server.health()
+        try:
+            result = server.health()
+        except (McpError, OSError) as exc:
+            result = {"status": "unhealthy", "detail": str(exc)[:200]}
+        self._health_cache[name] = dict(result)
+        return result
 
     def authorize(
         self, name: str, token: str, header: str = "Authorization", scheme: str = "Bearer"

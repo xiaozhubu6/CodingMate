@@ -54,7 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     config_path = Path(args.config).expanduser() if args.config else None
     settings = Settings.load(config_path)
     if args.workspace:
-        settings.workspace = str(Path(args.workspace).expanduser())
+        settings.workspace = str(Path(args.workspace).expanduser().resolve())
+        settings.save()
     if args.model:
         settings.model = args.model
 
@@ -72,4 +73,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     sys.exit(main())

@@ -64,7 +64,7 @@ def _open_window(url: str) -> bool:
     # session export relies on the native save panel this unlocks.
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.create_window(
-        "CodeMate",
+        "CodingMate",
         url,
         width=1440,
         height=900,
@@ -87,6 +87,7 @@ def run(settings: Settings, mode: str = "browser") -> None:
     try:
         if mode == "window" and _open_window(url):
             return  # window closed -> process exits
+        print(f"CodingMate 已启动：{url}", flush=True)
         webbrowser.open(url)
         threading.Event().wait()
     except KeyboardInterrupt:

@@ -1,0 +1,31 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "scene": "codingmate",
+  "version": "v001",
+  "options": [
+    {
+      "option": "option-01",
+      "label": "Atelier",
+      "file": "originals/option-01.png",
+      "sha256": "ce5cff99edf4e24da43462f7115bcf149a369a8876ecfdb528db3492efdb340f",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "option": "option-02",
+      "label": "Spotlight",
+      "file": "originals/option-02.png",
+      "sha256": "2d1fae5e063199b6759c7b352ea8ce25c8027456851bfbfc1501439f121db1db",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "option": "option-03",
+      "label": "Editorial",
+      "file": "originals/option-03.png",
+      "sha256": "1f7024f5998b0331a3f7991f381756b04c90451b596be82bfe5d8e65584c4f10",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

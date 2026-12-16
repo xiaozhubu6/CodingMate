@@ -82,7 +82,8 @@ def test_registry_has_five_ops_tools() -> None:
     # Browser 是混合读写工具：注册存在且按 action 动态判定只读
     browser = registry.get("Browser")
     assert browser is not None
-    assert browser.read_only_for({"action": "navigate"}) is True
+    assert browser.read_only_for({"action": "snapshot"}) is True
+    assert browser.read_only_for({"action": "navigate"}) is False
     assert browser.read_only_for({"action": "click"}) is False
 
 

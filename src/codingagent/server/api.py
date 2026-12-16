@@ -31,10 +31,10 @@ from codingagent.app.paths import attachments_dir
 from codingagent.security import sandbox
 from codingagent.security.path_scope import PathEscape, resolve_in_workspace
 from codingagent.server.bridge import ServerBridge
+from codingagent.app.bundle import web_static_dir
 from codingagent.server.dialogs import pick_native_folder
 
-_APP_DIR = Path(__file__).resolve().parent
-_WEB_DIR = _APP_DIR / "web"
+_WEB_DIR = web_static_dir()
 
 # SSE 用专用 executor：阻塞的 queue.get 放这里，不占用事件循环默认 executor，
 # 也避免 uvloop 在解释器关闭时重建默认 executor 触发 RuntimeError。
@@ -333,6 +333,7 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
             "sandbox_available": sandbox.available(),
             "running": bridge.running,
             "session_id": c.session.id,
+            "has_session": bool(getattr(c, "_session_persisted", True)),
         }
 
     @app.get("/api/files/tree", dependencies=[auth])
@@ -591,7 +592,16 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         return {"id": session.id}
 
     @app.get("/api/sessions", dependencies=[auth])
-    async def sessions_list() -> dict[str, Any]:
+    async def sessions_list(workspace: str | None = None) -> dict[str, Any]:
+        # workspace 可选：不传则当前项目；传入则只读列出该目录会话，不切换作用域。
+        if workspace:
+            try:
+                sessions = await asyncio.to_thread(
+                    bridge.controller.list_sessions_for, workspace
+                )
+            except (ValueError, OSError) as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            return {"sessions": sessions}
         return {"sessions": bridge.controller.list_sessions()}
 
     @app.get("/api/sessions/search", dependencies=[auth])
@@ -1246,7 +1256,12 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
     # -- mcp servers ------------------------------------------------------
 
     @app.get("/api/mcp", dependencies=[auth])
-    async def mcp_list() -> dict[str, Any]:
+    async def mcp_list(probe: bool = False) -> dict[str, Any]:
+        # 默认快速返回缓存状态；probe=1 才对每个服务同步 ping（可能较慢）。
+        if probe:
+            return await asyncio.to_thread(
+                lambda: bridge.controller.list_mcp_servers(probe=True)
+            )
         return bridge.controller.list_mcp_servers()
 
     @app.post("/api/mcp", dependencies=[auth])
@@ -1309,14 +1324,19 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
 
     @app.get("/api/session/tokens", dependencies=[auth])
     async def session_tokens() -> dict[str, Any]:
-        return {"tokens": bridge.controller.session_tokens()}
+        stats = bridge.controller.session_token_stats()
+        return stats
+
+    @app.get("/api/usage", dependencies=[auth])
+    async def usage_stats() -> dict[str, Any]:
+        return await asyncio.to_thread(bridge.controller.usage_stats)
 
     @app.post("/api/session/compact", dependencies=[auth])
     async def session_compact() -> dict[str, Any]:
         if bridge.running:
             raise HTTPException(status_code=409, detail="任务运行中，无法压缩")
         try:
-            return await asyncio.to_thread(bridge.controller.compact_session)
+            return await asyncio.to_thread(lambda: bridge.controller.compact_session(force=True))
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)[:300]) from exc
 

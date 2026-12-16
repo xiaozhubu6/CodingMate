@@ -13,38 +13,86 @@
 
 能力完备度与已知限制见 [PARITY.md](PARITY.md)，基础设计文档见 [docs/basic/](docs/basic/)。
 
-## 安装
+## 安装（开发）
 
-要求 Python ≥ 3.11：
+要求 Python ≥ 3.11、Node.js（前端）：
 
 ```bash
-pip install -e .
-# 含测试依赖
+# Python
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e ".[dev]"
+
+# 前端依赖（首次或 web/package.json 变更后）
+cd web && npm install && cd ..
 ```
 
-## 运行
+日常改前端后需要进产物目录时：
 
 ```bash
-# 启动桌面应用（pywebview 不可用时自动回退系统浏览器）
-codingagent
+cd web && npm run build
+```
 
-# 指定工作区 / 配置 / 模型
-codingagent --workspace ./my-project --model gpt-4o
+产物会写到 `src/codingagent/server/web/`，由后端同源托管。
 
-# 只用系统浏览器打开
-codingagent --ui web
+## 打开系统（开发）
+
+推荐用虚拟环境里的入口：
+
+```bash
+# 浏览器 UI（联调 / 截图常用）
+.venv/bin/codingagent --ui web --workspace .
+
+# 原生桌面窗口（pywebview；不可用时回退浏览器）
+.venv/bin/codingagent --ui desktop --workspace .
+
+# 自动选择界面形态
+.venv/bin/codingagent
+
+# 指定工作区 / 模型
+.venv/bin/codingagent --workspace ./my-project --model gpt-4o
 
 # 环境自检，不打开窗口
-codingagent --check
+.venv/bin/codingagent --check
 ```
 
-首次使用在设置中填写 `base_url`、`model`、`api_key` 三项（key 留空时回退 `OPENAI_API_KEY` 环境变量），配置保存在 `~/.codingagent/config.json`（权限 0600）。
+启动成功后终端会打印入口 URL（带一次性 `token=`）。`--ui web` 时用系统浏览器打开该地址；`--ui desktop` 时直接进原生窗口。
+
+首次使用在设置中填写 `base_url`、`model`、`api_key`（key 留空时回退 `OPENAI_API_KEY`），配置保存在 `~/.codingagent/config.json`（权限 0600）。
+
+## 打包（macOS .app / .dmg）
+
+在仓库根目录一键构建桌面安装包：
+
+```bash
+./scripts/build_dmg.sh
+```
+
+产物：
+
+- `dist/CodingMate.app` — 可直接 `open dist/CodingMate.app`
+- `dist/CodingMate-<version>-macos-<arch>.dmg` — 分发用，拖进「应用程序」即可安装
+
+指定版本号：
+
+```bash
+CODINGMATE_VERSION=0.1.1 ./scripts/build_dmg.sh
+```
+
+安装后打开：
+
+```bash
+open -a CodingMate
+```
+
+更细的前置条件、脚本步骤与 Gatekeeper 说明见 [packaging/README.md](packaging/README.md)。
 
 ## 测试
 
 ```bash
 .venv/bin/python -m pytest -q
+# 前端单测
+cd web && npm run test
 ```
 
 ## 架构概览

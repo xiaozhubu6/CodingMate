@@ -50,6 +50,24 @@ def test_session_approval_memory() -> None:
     assert policy.authorize(WriteTool(), {}).kind == "allow"
 
 
+def test_session_approval_is_scoped_by_action() -> None:
+    """Browser 等按 action 区分：允许 click 不应放行 eval。"""
+
+    class BrowserLike(BaseTool):
+        name = "Browser"
+        read_only = False
+
+        def read_only_for(self, args):
+            return str(args.get("action", "")) in {"status", "snapshot"}
+
+    memory = ApprovalMemory()
+    memory.remember("Browser", "click")
+    policy = Policy(mode=WORKSPACE_WRITE, approvals=memory)
+    tool = BrowserLike()
+    assert policy.authorize(tool, {"action": "click"}).kind == "allow"
+    assert policy.authorize(tool, {"action": "eval"}).kind == "ask"
+
+
 def test_tool_veto_blocks_before_asking() -> None:
     class Dangerous(BaseTool):
         name = "Bash"

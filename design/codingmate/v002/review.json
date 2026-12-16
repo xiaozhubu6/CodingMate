@@ -1,0 +1,15 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "scene": "codingmate",
+  "version": "v002",
+  "options": [
+    {
+      "option": "option-01",
+      "label": "Project Scope",
+      "file": "originals/option-01.png",
+      "sha256": "341a9983b8eff3b082dd1e2cf191e6eecd36061fa82b4c2334fb2d032f77ee4e",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

@@ -73,6 +73,7 @@ class StubController:
         self.settings = StubSettings()
         self.policy = type("Policy", (), {"mode": "workspace_write"})()
         self.session = FakeSession("sess-1")
+        self._session_persisted = True
         self.store = FakeStore()
         self.applied_count = 0
         self.state: dict = {}
@@ -99,6 +100,10 @@ class StubController:
             {"id": s.id, "title": s.title, "created_at": s.created_at}
             for s in self.store.items.values()
         ]
+
+    def list_sessions_for(self, workspace) -> list[dict]:
+        _ = workspace
+        return self.list_sessions()
 
     def search_sessions(self, query: str) -> list[dict]:
         q = query.strip().lower()
@@ -127,12 +132,19 @@ class StubController:
     def delete_session(self, session_id: str) -> None:
         self.store.items.pop(session_id, None)
         if session_id == self.session.id:
-            self.new_session()
+            remaining = list(self.store.items.values())
+            if remaining:
+                self.session = max(remaining, key=lambda s: s.created_at)
+                self._session_persisted = True
+            else:
+                self.session = FakeSession("empty")
+                self._session_persisted = False
 
     def clear_sessions(self) -> int:
         removed = len(self.store.items)
         self.store.items.clear()
-        self.new_session()
+        self.session = FakeSession("empty")
+        self._session_persisted = False
         return removed
 
     # -- model profiles (in-memory) --
@@ -177,7 +189,8 @@ class StubController:
         return True
 
     # -- mcp (in-memory) --
-    def list_mcp_servers(self) -> dict:
+    def list_mcp_servers(self, *, probe: bool = False) -> dict:
+        _ = probe
         return {"servers": list(self._mcp.values()), "problems": []}
 
     def add_mcp_server(self, name: str, raw: dict) -> dict:
@@ -222,7 +235,23 @@ class StubController:
     def session_tokens(self) -> int:
         return self._token_count
 
-    def compact_session(self) -> dict:
+    def session_token_stats(self) -> dict:
+        return {
+            "tokens": self._token_count,
+            "input_tokens": 10,
+            "output_tokens": 5,
+        }
+
+    def usage_stats(self) -> dict:
+        return {
+            "total": {
+                "input_tokens": 10,
+                "output_tokens": 5,
+                "total_tokens": 15,
+            },
+        }
+
+    def compact_session(self, *, force: bool = False) -> dict:
         before = self._token_count
         self._token_count = max(0, before // 2)
         return {
@@ -230,7 +259,8 @@ class StubController:
             "before_tokens": before,
             "after_tokens": self._token_count,
             "trimmed_tool_results": 1,
-            "summarized": False,
+            "summarized": bool(force),
+            "unchanged": False,
         }
 
     def switch_workspace(self, raw: str) -> None:
@@ -391,6 +421,10 @@ def test_session_management_endpoints(client) -> None:
 
     ids = {s["id"] for s in c.get("/api/sessions", headers=h).json()["sessions"]}
     assert ids == {"sess-1", "sess-3"}
+    # 按工作区只读列出（不切换作用域）
+    by_ws = c.get("/api/sessions", headers=h, params={"workspace": str(ctrl.workspace)})
+    assert by_ws.status_code == 200
+    assert {s["id"] for s in by_ws.json()["sessions"]} == {"sess-1", "sess-3"}
 
     hits = c.get("/api/sessions/search?q=连接", headers=h).json()["sessions"]
     assert [s["id"] for s in hits] == ["sess-3"]
@@ -418,9 +452,9 @@ def test_session_management_endpoints(client) -> None:
     assert "新标题" in r.text
     assert c.get("/api/sessions/nope/export", headers=h).status_code == 404
 
-    # deleting the current session auto-creates a fresh one
+    # 删除当前会话后切到剩余会话；若无剩余则回到空状态
     r = c.post("/api/sessions/sess-1/delete", headers=h)
-    assert r.status_code == 200 and r.json()["current_id"] == "sess-2"
+    assert r.status_code == 200 and r.json()["current_id"] == "sess-3"
     assert "sess-1" not in ctrl.store.items
     assert c.post("/api/sessions/nope/delete", headers=h).status_code == 404
 
@@ -442,9 +476,9 @@ def test_sessions_clear(client) -> None:
     body = r.json()
     assert body["ok"] is True
     assert body["removed"] == 1
-    # 清空后自动开启一个空白会话。
-    assert body["current_id"] == ctrl.session.id
-    assert len(ctrl.store.items) == 1
+    # 清空后不自动建会话，侧栏为空。
+    assert len(ctrl.store.items) == 0
+    assert ctrl._session_persisted is False
 
     bridge.running = True
     assert c.post("/api/sessions/clear", headers=h).status_code == 409
@@ -984,3 +1018,12 @@ def test_session_compaction(client) -> None:
     assert body["before_tokens"] == 12345
     assert body["after_tokens"] < body["before_tokens"]
     assert body["ok"] is True
+
+
+def test_usage_stats(client) -> None:
+    c, _ = client
+    h = {"X-API-Token": "secret-token"}
+    body = c.get("/api/usage", headers=h).json()
+    assert body["total"]["total_tokens"] == 15
+    assert body["total"]["input_tokens"] == 10
+    assert "projects" not in body

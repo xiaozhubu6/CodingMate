@@ -6,6 +6,8 @@ import {
   forkCurrent,
   newSession,
   pickAndSwitchWorkspace,
+  refreshTokenStats,
+  reloadCurrentSession,
   selectSession,
 } from '../stores/app'
 import { closePalette, paletteUi } from '../stores/palette'
@@ -55,6 +57,8 @@ const staticCommands = computed<Command[]>(() => [
     keywords: 'compact 压缩 token 上下文', disabled: () => app.running,
     run: async () => {
       await api.compactSession()
+      await reloadCurrentSession()
+      await refreshTokenStats()
     },
   },
   {

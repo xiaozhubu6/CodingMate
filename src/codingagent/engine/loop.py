@@ -427,13 +427,16 @@ class Engine:
             if answer == "deny":
                 sink.notice(f"用户拒绝了 {call.name}")
                 return "用户拒绝了该操作。", True
+            from codingagent.security.policy import approval_action
+
+            scoped = approval_action(args)
             if answer in ("session", "always"):
-                self.policy.approvals.remember(tool.name)
+                self.policy.approvals.remember(tool.name, scoped)
             if answer == "always" and self.policy.tokens is not None:
                 from codingagent.security.approval_tokens import ApprovalScope
 
                 self.policy.tokens.grant(
-                    ApprovalScope(policy=tool.name, action="invoke"),
+                    ApprovalScope(policy=tool.name, action=scoped),
                     reason="用户永久允许",
                 )
 

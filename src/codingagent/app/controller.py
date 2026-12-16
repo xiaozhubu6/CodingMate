@@ -72,6 +72,8 @@ class AgentController:
         self.policy.workspace = self.workspace
         self.memory = MemoryStore.for_workspace(self.workspace)
         self.session = Session.new(self.workspace)
+        # False：内存占位会话，尚未落盘；打开空项目时不为用户自动建会话。
+        self._session_persisted = False
         self.ask_user: Callable[[dict[str, Any]], dict[str, Any]] | None = None
         self.skills: dict[str, skill_store.Skill] = {}
         self.plugins: list[plugin_store.Plugin] = []
@@ -84,6 +86,7 @@ class AgentController:
         self._mcp_tool_names: list[str] = []
         self._plugin_tool_names: list[str] = []
         self.telemetry = Telemetry(settings.telemetry)
+        self._restore_workspace_session()
         self.engine = self._build_engine()
 
     # -- lifecycle ---------------------------------------------------------
@@ -332,11 +335,12 @@ class AgentController:
         self.policy.workspace = self.workspace
         self.memory = MemoryStore.for_workspace(self.workspace)
         self.settings.workspace = str(self.workspace)
+        self.settings.save()
         self.policy.approvals.forget_all()
         self.registry = default_registry()
         self._mcp_tool_names = []
         self._plugin_tool_names = []
-        self.new_session()
+        self._restore_workspace_session()
         self.engine = self._build_engine()
 
     def refresh_system_prompt(self) -> None:
@@ -371,9 +375,15 @@ class AgentController:
         finally:
             tmp.unlink(missing_ok=True)
 
-    def list_mcp_servers(self) -> dict:
+    def list_mcp_servers(self, *, probe: bool = False) -> dict:
+        """列出 MCP。默认只读缓存状态；probe=True 时才对每个服务发 ping。"""
         config = self._read_mcp_config()
-        health = self.mcp.healthcheck() if self.mcp is not None else {}
+        if self.mcp is None:
+            health: dict = {}
+        elif probe:
+            health = self.mcp.healthcheck()
+        else:
+            health = self.mcp.cached_health()
         servers = []
         for name, raw in config["servers"].items():
             state = health.get(name, {}).get("status", "not_loaded")
@@ -456,8 +466,49 @@ class AgentController:
 
         return estimate_tokens(self.session)
 
-    def compact_session(self) -> dict:
-        """手动压缩当前会话：先裁旧工具输出，必要时再用模型摘要。"""
+    def session_token_stats(self) -> dict:
+        """上下文估算 + 会话累计用量，供界面常显。"""
+        usage = self.session.usage
+        return {
+            "tokens": self.session_tokens(),
+            "input_tokens": int(getattr(usage, "input_tokens", 0) or 0),
+            "output_tokens": int(getattr(usage, "output_tokens", 0) or 0),
+        }
+
+    def usage_stats(self) -> dict:
+        """本机全部会话的累计 token 用量。"""
+        from codingagent.models import Usage
+
+        total = Usage()
+        seen_current = False
+        for meta in self.store.list_all_meta():
+            if meta.get("id") == self.session.id:
+                total.add(self.session.usage)
+                seen_current = True
+                continue
+            raw = meta.get("usage") or {}
+            total.add(
+                Usage(
+                    input_tokens=int(raw.get("input_tokens", 0) or 0),
+                    output_tokens=int(raw.get("output_tokens", 0) or 0),
+                    cache_read_input_tokens=int(raw.get("cache_read_input_tokens", 0) or 0),
+                    cache_creation_input_tokens=int(
+                        raw.get("cache_creation_input_tokens", 0) or 0
+                    ),
+                )
+            )
+        if not seen_current:
+            total.add(self.session.usage)
+        return {
+            "total": {
+                "input_tokens": total.input_tokens,
+                "output_tokens": total.output_tokens,
+                "total_tokens": total.input_tokens + total.output_tokens,
+            }
+        }
+
+    def compact_session(self, *, force: bool = False) -> dict:
+        """压缩当前会话：先裁旧工具输出；手动触发或超阈值时再用模型摘要。"""
         from codingagent.engine.compaction import (
             compact_with_model,
             estimate_tokens,
@@ -467,8 +518,9 @@ class AgentController:
         before = estimate_tokens(self.session)
         trimmed = trim_old_tool_results(self.session)
         summarized = False
-        # 裁剪后仍超过阈值（或用户显式要求）则做模型摘要。
-        if estimate_tokens(self.session) > (self.settings.auto_compact_tokens or 150_000):
+        threshold = self.settings.auto_compact_tokens or 150_000
+        # 用户点「压缩」视为显式要求：只要还有可摘要的历史就走模型摘要。
+        if force or estimate_tokens(self.session) > threshold:
             summarized = compact_with_model(
                 self.engine.provider,
                 self.session,
@@ -476,12 +528,14 @@ class AgentController:
                 max_tokens=min(self.settings.max_tokens, 8000),
             )
         self.store.save(self.session)
+        after = estimate_tokens(self.session)
         return {
             "ok": True,
             "before_tokens": before,
-            "after_tokens": estimate_tokens(self.session),
+            "after_tokens": after,
             "trimmed_tool_results": trimmed,
             "summarized": summarized,
+            "unchanged": after >= before and not trimmed and not summarized,
         }
 
     def build_system_prompt(self, skills: dict[str, skill_store.Skill] | None = None) -> str:
@@ -576,15 +630,40 @@ class AgentController:
 
     # -- sessions ----------------------------------------------------------
 
+    def _empty_session(self) -> Session:
+        """内存占位：不落盘，侧栏也不显示。"""
+        self.session = Session.new(self.workspace)
+        self._session_persisted = False
+        return self.session
+
+    def _restore_workspace_session(self) -> None:
+        """有历史则打开最近一条；没有则保持空，不自动创建。"""
+        existing = self.store.list(self.workspace)
+        if not existing:
+            self._empty_session()
+            return
+        if self.load_session(str(existing[0]["id"])):
+            return
+        self._empty_session()
+
+    def ensure_session(self) -> Session:
+        """首条消息发送前：若仍是占位会话则落盘，使其出现在会话列表。"""
+        if not self._session_persisted:
+            self.store.save(self.session)
+            self._session_persisted = True
+        return self.session
+
     def new_session(self) -> Session:
         self.session = Session.new(self.workspace)
         self.store.save(self.session)
+        self._session_persisted = True
         return self.session
 
     def fork_session(self, name: str | None = None, at: int | None = None) -> Session:
         forked = self.session.fork(name, at)
         self.session = forked
         self.store.save(forked)
+        self._session_persisted = True
         return forked
 
     def load_session(self, session_id: str) -> bool:
@@ -592,10 +671,18 @@ class AgentController:
         if loaded is None:
             return False
         self.session = loaded
+        self._session_persisted = True
         return True
 
     def list_sessions(self) -> list[dict]:
         return self.store.list(self.workspace)
+
+    def list_sessions_for(self, workspace: str | Path) -> list[dict]:
+        """列出任意已登记工作区的会话（不切换当前作用域）。"""
+        path = Path(workspace).expanduser()
+        if not path.is_dir():
+            raise ValueError("目录不存在")
+        return self.store.list(path.resolve())
 
     def search_sessions(self, query: str) -> list[dict]:
         return self.store.search(self.workspace, query)
@@ -603,12 +690,12 @@ class AgentController:
     def delete_session(self, session_id: str) -> None:
         self.store.delete(self.workspace, session_id)
         if session_id == self.session.id:
-            self.new_session()
+            self._restore_workspace_session()
 
     def clear_sessions(self) -> int:
-        """清空当前工作区的全部历史会话，并开启一个空白会话。"""
+        """清空当前工作区的全部历史会话，回到无会话状态。"""
         removed = self.store.clear(self.workspace)
-        self.new_session()
+        self._empty_session()
         return removed
 
     def rename_session(self, session_id: str, title: str) -> bool:
@@ -721,6 +808,7 @@ class AgentController:
         cancel: threading.Event,
         attachments: list[Block] | None = None,
     ) -> TurnSummary:
+        self.ensure_session()
         if not self.session.messages:
             self.session.title = text.strip()[:40] or "新会话"
         started = time.monotonic()

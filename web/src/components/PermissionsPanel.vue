@@ -4,9 +4,9 @@ import { api, ApiError } from '../lib/api'
 import { app } from '../stores/app'
 
 const modes = [
-  { value: 'read_only', title: '只读', desc: '禁止一切写文件和命令执行，适合只做排查' },
-  { value: 'workspace_write', title: '工作区可写', desc: '工作区内可改可执行，越界写与高危操作走审批' },
-  { value: 'full_access', title: '全放行', desc: '不做工具级拦截，仅保留你手动配置的 deny 规则' },
+  { value: 'read_only', title: 'Ask · 只读', desc: '禁止一切写文件和命令执行，适合只做排查' },
+  { value: 'workspace_write', title: 'Agent · 工作区可写', desc: '工作区内可改可执行，越界写与高危操作走审批' },
+  { value: 'full_access', title: 'Auto · 自动执行', desc: '跳过工具确认自动跑；仍遵守你手动配置的 deny 规则' },
 ]
 const current = ref(app.state?.permission_mode ?? 'workspace_write')
 const sandboxOn = ref(false)

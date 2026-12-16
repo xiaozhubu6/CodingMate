@@ -1,0 +1,15 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "scene": "codingmate",
+  "version": "v009",
+  "options": [
+    {
+      "option": "option-01",
+      "label": "Blink and talk eyes",
+      "file": "originals/option-01.png",
+      "sha256": "6d1b1845019c60e23a01abf24a9cf3d8336c106543ae92f22b6a807c934721dc",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

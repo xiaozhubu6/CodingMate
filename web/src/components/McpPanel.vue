@@ -6,6 +6,8 @@ import type { McpServer } from '../lib/types'
 const servers = ref<McpServer[]>([])
 const problems = ref<string[]>([])
 const errorMsg = ref('')
+const probing = ref(false)
+const restarting = ref<string | null>(null)
 const showForm = ref(false)
 const transport = ref<'stdio' | 'http'>('stdio')
 
@@ -17,21 +19,43 @@ const form = reactive({
   envText: '',
 })
 
-async function load() {
+async function load(probe = false) {
   try {
-    const data = await api.mcpList()
+    const data = await api.mcpList(probe)
     servers.value = data.servers
     problems.value = data.problems
   } catch (err) {
     errorMsg.value = err instanceof ApiError ? err.message : '加载失败'
   }
 }
-onMounted(load)
+
+async function loadThenProbe() {
+  errorMsg.value = ''
+  await load(false)
+  probing.value = true
+  try {
+    await load(true)
+  } finally {
+    probing.value = false
+  }
+}
+
+onMounted(loadThenProbe)
 
 function statusClass(status: string): string {
   if (status === 'healthy') return 'text-ok'
-  if (status === 'not_loaded') return 'text-faint'
+  if (status === 'not_loaded' || status === 'unknown') return 'text-faint'
   return 'text-warn'
+}
+
+function statusLabel(status: string): string {
+  if (status === 'healthy') return '正常'
+  if (status === 'not_loaded') return '未加载'
+  if (status === 'unknown') return '待探测'
+  if (status === 'down') return '宕机'
+  if (status === 'unhealthy') return '异常'
+  if (status === 'auth_required') return '需授权'
+  return status
 }
 
 function buildConfig(): Record<string, unknown> {
@@ -57,25 +81,32 @@ async function add() {
     await api.mcpAdd(form.name.trim(), buildConfig())
     showForm.value = false
     form.name = form.url = form.command = form.argsText = form.envText = ''
-    await load()
+    await loadThenProbe()
   } catch (err) {
     errorMsg.value = err instanceof ApiError ? err.message : '添加失败'
   }
 }
 
 async function restart(name: string) {
+  errorMsg.value = ''
+  restarting.value = name
+  const row = servers.value.find((s) => s.name === name)
+  if (row) row.status = 'unknown'
   try {
-    await api.mcpRestart(name)
-    await load()
+    const result = await api.mcpRestart(name)
+    if (row) row.status = String(result.status ?? 'healthy')
   } catch (err) {
+    if (row) row.status = 'down'
     errorMsg.value = err instanceof ApiError ? err.message : '重启失败'
+  } finally {
+    restarting.value = null
   }
 }
 
 async function remove(name: string) {
   if (!window.confirm(`删除 MCP 服务器「${name}」？`)) return
   await api.mcpDelete(name)
-  await load()
+  servers.value = servers.value.filter((s) => s.name !== name)
 }
 </script>
 
@@ -83,13 +114,17 @@ async function remove(name: string) {
   <div>
     <p class="text-faint text-[11.5px] mb-3">
       MCP 服务器配置写入全局 <span class="font-mono">~/.codingagent/mcp.json</span>，保存后自动重连并把其工具注册给 Agent。
+      <span v-if="probing" class="text-accent ml-1">正在探测连接…</span>
     </p>
     <div v-if="errorMsg" class="font-mono text-[11.5px] text-danger mb-3">{{ errorMsg }}</div>
     <div v-for="p in problems" :key="p" class="font-mono text-[11.5px] text-warn mb-2">⚠ {{ p }}</div>
 
     <div v-for="s in servers" :key="s.name"
       class="rounded-md border border-line bg-surface-2 px-3.5 py-3 mb-2 flex items-center gap-3">
-      <span class="w-2 h-2 rounded-full shrink-0" :class="s.status === 'healthy' ? 'bg-ok' : 'bg-faint'" />
+      <span
+        class="w-2 h-2 rounded-full shrink-0"
+        :class="s.status === 'healthy' ? 'bg-ok' : (restarting === s.name || s.status === 'unknown' ? 'bg-accent animate-pulse' : 'bg-faint')"
+      />
       <div class="flex-1 min-w-0">
         <div class="text-[13px] text-ink-strong font-medium">{{ s.name }}
           <span class="ml-2 font-mono text-[10.5px] text-faint">{{ s.transport }}</span>
@@ -98,8 +133,10 @@ async function remove(name: string) {
           {{ s.transport === 'http' ? s.url : [s.command, ...s.args].join(' ') }}
         </div>
       </div>
-      <span class="font-mono text-[11px]" :class="statusClass(s.status)">{{ s.status }}</span>
-      <button class="mini" @click="restart(s.name)">重启</button>
+      <span class="font-mono text-[11px]" :class="statusClass(s.status)">{{ statusLabel(s.status) }}</span>
+      <button class="mini" :disabled="restarting === s.name" @click="restart(s.name)">
+        {{ restarting === s.name ? '重启中…' : '重启' }}
+      </button>
       <button class="mini hover:!text-danger" @click="remove(s.name)">删除</button>
     </div>
     <div v-if="servers.length === 0 && !showForm" class="py-6 text-center text-faint text-xs">
@@ -139,7 +176,7 @@ async function remove(name: string) {
 .fld label { @apply block font-mono text-[10.5px] text-faint tracking-wide mb-1.5; }
 .ctl { @apply w-full h-8 rounded-[5px] bg-surface border border-line-strong px-2.5 text-xs text-ink outline-none font-mono; }
 .ctl:focus { border-color: rgba(94, 200, 248, 0.5); }
-.mini { @apply h-6 px-2.5 rounded border border-line-strong bg-surface-2 text-muted font-mono text-[10.5px] hover:text-accent; }
+.mini { @apply h-6 px-2.5 rounded border border-line-strong bg-surface-2 text-muted font-mono text-[10.5px] hover:text-accent disabled:opacity-50; }
 .tab { @apply h-7 px-3 rounded-[5px] font-mono text-[11.5px] text-muted border border-line bg-surface-2; }
 .tab-on { @apply text-accent border-accent/50 bg-accent/10; }
 </style>

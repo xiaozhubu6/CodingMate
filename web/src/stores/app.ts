@@ -14,8 +14,11 @@ interface AppState {
   sessions: SessionMeta[]
   currentSessionId: string
   items: ChatItem[]
+  /** 本页 SSE 累计用量（切会话会清零，随后可被服务端会话用量覆盖） */
   inputTokens: number
   outputTokens: number
+  /** 当前上下文估算（字符/4） */
+  contextTokens: number | null
   pendingApprovalId: string | null
   globalError: string
 }
@@ -32,6 +35,7 @@ export const app = reactive<AppState>({
   items: [],
   inputTokens: 0,
   outputTokens: 0,
+  contextTokens: null,
   pendingApprovalId: null,
   globalError: '',
 })
@@ -112,12 +116,25 @@ function handleEvent(e: StreamEvent) {
       break
     case 'turn_end':
       refreshSessions()
+      void refreshTokenStats()
       break
     case 'idle':
       app.running = false
       app.pendingApprovalId = null
       refreshSessions()
+      void refreshTokenStats()
       break
+  }
+}
+
+export async function refreshTokenStats(): Promise<void> {
+  try {
+    const stats = await api.sessionTokens()
+    app.contextTokens = Number(stats.tokens) || 0
+    if (typeof stats.input_tokens === 'number') app.inputTokens = stats.input_tokens
+    if (typeof stats.output_tokens === 'number') app.outputTokens = stats.output_tokens
+  } catch {
+    /* 估算失败不阻塞界面；保留已有数字 */
   }
 }
 
@@ -153,20 +170,16 @@ export async function bootstrap(): Promise<void> {
     app.state = state
     app.model = model
     app.sessions = sessions
-    app.currentSessionId = state.session_id
+    app.currentSessionId = state.has_session === false ? '' : state.session_id
     app.running = state.running
     app.ready = true
-    app.items = await loadHistory(state.session_id)
+    app.items = state.has_session === false ? [] : await loadHistory(state.session_id)
+    await refreshTokenStats()
     disconnect = connectEvents(
       handleEvent,
       (connected) => (app.sseConnected = connected),
       () => {
-        // 重连后服务端不补事件，用快照重新校准运行态。
-        api.state().then((s) => {
-          app.state = s
-          app.running = s.running
-          app.currentSessionId = s.session_id
-        })
+        void resyncAfterReconnect()
       },
     )
   } catch (err) {
@@ -180,11 +193,40 @@ export function shutdown(): void {
   disconnect = null
 }
 
+/** SSE 重连后服务端不补历史帧：用会话快照重建条目，避免工具卡卡在「运行中」。 */
+async function resyncAfterReconnect(): Promise<void> {
+  try {
+    const s = await api.state()
+    app.state = s
+    app.running = s.running
+    app.currentSessionId = s.session_id
+    const items = await loadHistory(s.session_id)
+    if (s.running) {
+      for (const it of items) {
+        if (it.kind === 'tool' && it.output === undefined) it.done = false
+      }
+    } else {
+      app.pendingApprovalId = null
+    }
+    app.items = items
+  } catch {
+    /* 校准失败时保留现有 UI，等待下一次事件或手动刷新 */
+  }
+}
+
 export async function sendMessage(text: string): Promise<void> {
   if (!text.trim() || app.running) return
   app.items.push({ key: nextKey(), kind: 'user', text })
   try {
     await api.send(text)
+    // 空项目首条消息会落盘新会话，刷新侧栏
+    if (app.state && app.state.has_session === false) {
+      app.state.has_session = true
+      await refreshSessions()
+      const state = await api.state()
+      app.state = state
+      app.currentSessionId = state.session_id
+    }
   } catch (err) {
     app.globalError = err instanceof ApiError ? err.message : '发送失败'
   }
@@ -213,15 +255,29 @@ export async function newSession(): Promise<void> {
   app.items = []
   app.currentSessionId = id
   await refreshSessions()
-  if (app.state) app.state.session_id = id
+  if (app.state) {
+    app.state.session_id = id
+    app.state.has_session = true
+  }
 }
 
 export async function clearAllSessions(): Promise<void> {
-  const res = await api.clearSessions()
+  await api.clearSessions()
   app.items = []
-  app.currentSessionId = res.current_id
-  if (app.state) app.state.session_id = res.current_id
+  app.currentSessionId = ''
+  if (app.state) {
+    app.state.has_session = false
+    app.state.session_id = ''
+  }
   await refreshSessions()
+}
+
+async function applyWorkspaceSwitch(): Promise<void> {
+  const [state, { sessions }] = await Promise.all([api.state(), api.sessions()])
+  app.state = state
+  app.sessions = sessions
+  app.currentSessionId = state.has_session === false ? '' : state.session_id
+  app.items = state.has_session === false ? [] : await loadHistory(state.session_id)
 }
 
 // 调起系统原生文件夹选择器（非输入路径），切换工作区后会话与注册表全部重建。
@@ -229,11 +285,14 @@ export async function pickAndSwitchWorkspace(): Promise<void> {
   const { path } = await api.workspacePick()
   if (!path) return
   await api.switchWorkspace(path)
-  const [state, { sessions }] = await Promise.all([api.state(), api.sessions()])
-  app.state = state
-  app.sessions = sessions
-  app.currentSessionId = state.session_id
-  app.items = await loadHistory(state.session_id)
+  await applyWorkspaceSwitch()
+}
+
+/** 切换到已记录的项目路径（侧栏一点切换）。 */
+export async function switchToWorkspace(path: string): Promise<void> {
+  if (!path || path === app.state?.workspace || app.running) return
+  await api.switchWorkspace(path)
+  await applyWorkspaceSwitch()
 }
 
 export async function selectSession(id: string): Promise<void> {
@@ -242,15 +301,27 @@ export async function selectSession(id: string): Promise<void> {
   app.currentSessionId = id
   if (app.state) app.state.session_id = id
   app.items = await loadHistory(id)
+  app.inputTokens = 0
+  app.outputTokens = 0
+  app.contextTokens = null
   await refreshSessions()
+  await refreshTokenStats()
+}
+
+/** 压缩后或需要强制刷新当前会话视图时调用。 */
+export async function reloadCurrentSession(): Promise<void> {
+  const id = app.currentSessionId || app.state?.session_id
+  if (!id) return
+  app.items = await loadHistory(id)
 }
 
 export async function removeSession(id: string): Promise<void> {
   const res = await api.deleteSession(id)
   if (id === app.currentSessionId) {
-    app.currentSessionId = res.current_id
-    if (app.state) app.state.session_id = res.current_id
-    app.items = await loadHistory(res.current_id)
+    const state = await api.state()
+    app.state = state
+    app.currentSessionId = state.has_session === false ? '' : (res.current_id || state.session_id)
+    app.items = state.has_session === false ? [] : await loadHistory(app.currentSessionId)
   }
   await refreshSessions()
 }

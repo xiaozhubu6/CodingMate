@@ -1,10 +1,15 @@
 import { reactive } from 'vue'
 
 type Theme = 'dark' | 'light'
-const STORAGE_KEY = 'copilot-theme'
+const STORAGE_KEY = 'codingmate-theme'
 
 function initial(): Theme {
-  return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark'
+  const saved = localStorage.getItem(STORAGE_KEY)
+  if (saved === 'dark' || saved === 'light') return saved
+  // 兼容旧 key
+  const legacy = localStorage.getItem('copilot-theme')
+  if (legacy === 'dark' || legacy === 'light') return legacy
+  return 'light'
 }
 
 interface ThemeUi {

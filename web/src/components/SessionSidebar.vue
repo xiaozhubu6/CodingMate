@@ -1,135 +1,263 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   app,
   clearAllSessions,
-  forkCurrent,
   newSession,
   pickAndSwitchWorkspace,
   removeSession,
   selectSession,
+  switchToWorkspace,
 } from '../stores/app'
+import {
+  ensureProject,
+  projects,
+  refreshProjectSessions,
+  removeProject,
+  setProjectExpanded,
+  toggleProjectExpanded,
+} from '../stores/projects'
+import type { SessionMeta } from '../lib/types'
 
 const keyword = ref('')
-const menuOpen = ref(false)
-const projectName = computed(() => app.state?.workspace.split('/').filter(Boolean).pop() ?? '—')
+const tab = ref<'projects' | 'recent'>('projects')
 
-const filtered = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
-  if (!q) return app.sessions
-  return app.sessions.filter((s) => (s.title ?? '').toLowerCase().includes(q) || s.id.includes(q))
+const currentPath = computed(() => app.state?.workspace ?? '')
+const currentName = computed(() => currentPath.value.split('/').filter(Boolean).pop() ?? '—')
+
+const projectList = computed(() => {
+  const list = [...projects.list]
+  if (currentPath.value && !list.some((p) => p.path === currentPath.value)) {
+    list.push({ path: currentPath.value, name: currentName.value, expanded: true })
+  }
+  return list
 })
 
-async function createHere() {
-  menuOpen.value = false
-  await newSession()
+function sessionsOf(path: string): SessionMeta[] {
+  const all = projects.sessionsByPath[path] ?? (path === currentPath.value ? app.sessions : [])
+  const q = keyword.value.trim().toLowerCase()
+  if (!q) return all
+  return all.filter((s) => (s.title ?? '').toLowerCase().includes(q) || s.id.includes(q))
 }
 
-async function createInPickedWorkspace() {
-  menuOpen.value = false
-  // 先可视化选工作区，再在新工作区里开空白会话。
+const recentFlat = computed(() => {
+  const rows: { path: string; name: string; session: SessionMeta }[] = []
+  for (const p of projectList.value) {
+    for (const s of sessionsOf(p.path)) {
+      rows.push({ path: p.path, name: p.name, session: s })
+    }
+  }
+  const q = keyword.value.trim().toLowerCase()
+  return q
+    ? rows.filter(
+        (r) =>
+          r.name.toLowerCase().includes(q) ||
+          (r.session.title ?? '').toLowerCase().includes(q) ||
+          r.session.id.includes(q),
+      )
+    : rows
+})
+
+function relativeTime(ts?: number): string {
+  if (!ts) return ''
+  const sec = Math.max(0, Math.floor(Date.now() / 1000 - (ts > 1e12 ? ts / 1000 : ts)))
+  if (sec < 60) return `${sec}s`
+  if (sec < 3600) return `${Math.floor(sec / 60)}m`
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h`
+  return `${Math.floor(sec / 86400)}d`
+}
+
+onMounted(() => {
+  for (const p of projects.list) {
+    if (p.expanded) void refreshProjectSessions(p.path)
+  }
+})
+
+async function addProject() {
   await pickAndSwitchWorkspace()
+  if (app.state?.workspace) {
+    ensureProject(app.state.workspace, { expand: true })
+    await refreshProjectSessions(app.state.workspace)
+  }
+}
+
+/** 点击项目行：只展开/收起，像文件夹 */
+function onProjectClick(path: string) {
+  toggleProjectExpanded(path)
+}
+
+async function ensureWorkspace(path: string) {
+  if (path === currentPath.value) return
+  await switchToWorkspace(path)
+}
+
+async function createSessionUnder(path: string) {
+  setProjectExpanded(path, true)
+  await ensureWorkspace(path)
   await newSession()
+  await refreshProjectSessions(path)
 }
 
-async function clearAll() {
-  if (!window.confirm(`确定删除当前工作区的全部 ${app.sessions.length} 个历史会话？此操作不可恢复。`)) return
-  await clearAllSessions()
+async function openSession(path: string, id: string) {
+  await ensureWorkspace(path)
+  if (id !== app.currentSessionId) await selectSession(id)
+  setProjectExpanded(path, true)
 }
 
-// ✕ 表示删除整个会话（不是清空消息）；当前会话删除后会自动开一个空白会话。
-async function removeOne(id: string, title: string) {
+async function removeOne(path: string, id: string, title: string) {
   if (!window.confirm(`删除会话「${title || '未命名会话'}」？此操作不可恢复。`)) return
+  await ensureWorkspace(path)
   await removeSession(id)
+  await refreshProjectSessions(path)
+}
+
+async function clearUnder(path: string) {
+  const n = sessionsOf(path).length
+  if (!window.confirm(`确定删除「${nameOf(path)}」下全部 ${n} 个会话？此操作不可恢复。`)) return
+  await ensureWorkspace(path)
+  await clearAllSessions()
+  await refreshProjectSessions(path)
+}
+
+function nameOf(path: string) {
+  return path.split('/').filter(Boolean).pop() || path
+}
+
+function dropProject(path: string) {
+  if (path === currentPath.value) return
+  removeProject(path)
 }
 </script>
 
 <template>
-  <aside class="w-[248px] shrink-0 flex flex-col bg-surface border-r border-line min-h-0">
-    <!-- 当前工作区：点击可视化切换，不要求手输路径 -->
-    <button
-      class="mx-3 mt-3 h-9 rounded-[5px] border border-line bg-surface-2 hover:border-line-strong px-2.5 flex items-center gap-2 text-left"
-      title="选择工作区文件夹"
-      @click="pickAndSwitchWorkspace"
-    >
-      <span class="text-accent font-mono text-xs">⛁</span>
-      <span class="flex-1 min-w-0">
-        <span class="block text-[12.5px] text-ink-strong truncate">{{ projectName }}</span>
-        <span class="block text-[10px] text-faint font-mono truncate">{{ app.state?.workspace }}</span>
-      </span>
-      <span class="text-faint text-[10px] font-mono shrink-0">切换</span>
-    </button>
-
-    <div class="p-3 pb-2 flex flex-col gap-2">
-      <div class="relative">
+  <aside class="w-[280px] shrink-0 flex flex-col bg-surface border-r border-line min-h-0">
+    <div class="px-3 pt-3 pb-2 border-b border-line">
+      <div class="flex items-center gap-1 mb-2.5 px-0.5">
         <button
-          class="w-full h-[30px] rounded-[5px] border border-line-strong bg-accent/10 text-accent font-mono text-xs hover:bg-accent/20 transition-colors"
-          @click="menuOpen = !menuOpen"
-        >＋ 新会话 ▾</button>
-        <template v-if="menuOpen">
-          <!-- 透明遮罩：点击菜单外任意处关闭 -->
-          <div class="fixed inset-0 z-10" @click="menuOpen = false" />
-          <div
-            class="absolute z-20 top-[34px] left-0 right-0 rounded-md border border-line-strong bg-surface-3 shadow-lg py-1"
-          >
-          <button class="w-full text-left px-3 py-2 text-[12px] text-ink hover:bg-surface-2" @click="createHere">
-            当前工作区新建
-          </button>
-          <button class="w-full text-left px-3 py-2 text-[12px] text-ink hover:bg-surface-2" @click="createInPickedWorkspace">
-            选择工作区新建…
-          </button>
-          </div>
-        </template>
-      </div>
-      <div class="h-7 rounded-[5px] bg-surface-2 border border-line flex items-center gap-1.5 px-2 text-faint font-mono text-[11.5px]">
-        ⌕
-        <input v-model="keyword" class="bg-transparent outline-none flex-1 text-ink placeholder:text-faint" placeholder="搜索会话…" />
-      </div>
-    </div>
-
-    <div class="flex-1 overflow-y-auto px-2 pb-2">
-      <div class="font-mono text-[10.5px] text-faint tracking-widest px-1.5 pt-1 pb-1 flex items-center">
-        <span>会话</span>
+          class="text-xs font-semibold px-2 py-1 rounded-md"
+          :class="tab === 'projects' ? 'text-ink-strong bg-surface-3' : 'text-faint'"
+          @click="tab = 'projects'"
+        >项目</button>
+        <button
+          class="text-xs font-semibold px-2 py-1 rounded-md"
+          :class="tab === 'recent' ? 'text-ink-strong bg-surface-3' : 'text-faint'"
+          @click="tab = 'recent'"
+        >会话</button>
         <span class="flex-1" />
         <button
-          v-if="app.sessions.length"
-          class="text-faint hover:text-danger font-mono normal-case tracking-normal"
-          title="删除当前工作区全部历史会话"
-          @click="clearAll"
-        >删除全部</button>
+          class="w-[26px] h-[26px] rounded-md border border-line text-muted hover:text-accent grid place-items-center text-sm"
+          title="添加项目"
+          :disabled="app.running"
+          @click="addProject"
+        >+</button>
       </div>
-      <div
-        v-for="s in filtered"
-        :key="s.id"
-        class="group rounded-[5px] px-2.5 py-2 border border-transparent cursor-pointer"
-        :class="s.id === app.currentSessionId ? 'bg-surface-3 border-line-strong' : 'hover:bg-surface-2'"
-        @click="selectSession(s.id)"
-      >
-        <div class="flex items-center gap-1">
-          <span class="text-[12.5px] text-ink truncate flex-1">{{ s.title || '未命名会话' }}</span>
-          <span class="hidden group-hover:flex gap-1 font-mono text-[11px]">
-            <button
-              class="text-faint hover:text-violet disabled:opacity-30"
-              :disabled="app.running"
-              title="fork 分支"
-              @click.stop="forkCurrent"
-            >⑂</button>
-            <button
-              class="text-faint hover:text-danger disabled:opacity-30"
-              :disabled="app.running"
-              title="删除会话"
-              @click.stop="removeOne(s.id, s.title)"
-            >✕</button>
-          </span>
-        </div>
-        <div class="font-mono text-[10.5px] text-faint mt-[3px]">{{ s.id.slice(0, 8) }}</div>
+      <div class="h-[30px] rounded-lg bg-surface-2 border border-line flex items-center gap-2 px-2.5 text-faint text-xs">
+        ⌕
+        <input
+          v-model="keyword"
+          class="bg-transparent outline-none flex-1 text-ink placeholder:text-faint"
+          placeholder="搜索项目或会话…"
+        />
       </div>
-      <div v-if="filtered.length === 0" class="px-2 py-6 text-center text-faint text-xs">暂无会话</div>
     </div>
 
-    <div class="border-t border-line px-3 py-2.5 font-mono text-[11px] text-muted flex justify-between">
-      <span>● 本地回环 · 127.0.0.1</span>
-      <span>v0.1</span>
+    <div class="flex-1 overflow-y-auto px-2 py-2">
+      <template v-if="tab === 'projects'">
+        <div v-for="p in projectList" :key="p.path" class="mb-0.5">
+          <div
+            class="w-full h-8 flex items-center gap-1.5 px-2 rounded-lg text-[13px] font-medium"
+            :class="p.path === currentPath ? 'bg-accent/10 text-ink-strong shadow-[inset_0_0_0_1px_rgba(234,88,12,.2)]' : 'text-ink hover:bg-surface-2'"
+            :title="p.path"
+          >
+            <button
+              class="flex-1 min-w-0 h-full flex items-center gap-1.5 text-left disabled:opacity-50"
+              :disabled="app.running && p.path !== currentPath"
+              @click="onProjectClick(p.path)"
+            >
+              <span class="w-3.5 text-[9px] text-faint shrink-0">{{ p.expanded ? '▾' : '▸' }}</span>
+              <span class="w-[15px] h-3 border-[1.5px] border-accent rounded-[2px] shrink-0 relative opacity-80">
+                <span class="absolute -left-px -top-1 w-1.5 h-[3px] border-[1.5px] border-accent border-b-0 rounded-t-[2px]" />
+              </span>
+              <span class="flex-1 truncate">{{ p.name }}</span>
+              <i v-if="p.path === currentPath" class="w-1.5 h-1.5 rounded-full bg-ok shrink-0" title="当前作用域" />
+              <span class="font-mono text-[10px] text-faint">{{ sessionsOf(p.path).length }}</span>
+            </button>
+            <button
+              v-if="p.path !== currentPath"
+              class="text-faint hover:text-danger text-[11px] px-1 shrink-0"
+              title="从列表移除"
+              @click="dropProject(p.path)"
+            >✕</button>
+          </div>
+
+          <div v-if="p.expanded" class="ml-3.5 border-l border-line pl-0 py-1">
+            <div class="flex items-center gap-2 px-2 mb-1">
+              <button
+                class="h-[26px] px-2.5 rounded-md bg-accent/10 text-accent text-[11.5px] font-medium hover:bg-accent/20 disabled:opacity-40"
+                :disabled="app.running"
+                @click="createSessionUnder(p.path)"
+              >+ 新会话</button>
+              <button
+                v-if="sessionsOf(p.path).length"
+                class="text-[11px] text-faint hover:text-danger"
+                @click="clearUnder(p.path)"
+              >清空</button>
+            </div>
+            <button
+              v-for="s in sessionsOf(p.path)"
+              :key="s.id"
+              class="group w-full h-[30px] flex items-center gap-2 pl-3.5 pr-1.5 rounded-r-lg text-left text-[12.5px] border-l"
+              :class="p.path === currentPath && s.id === app.currentSessionId
+                ? 'bg-accent/[0.06] text-ink-strong border-accent'
+                : 'text-muted border-transparent hover:bg-surface-2 hover:text-ink'"
+              :disabled="app.running && !(p.path === currentPath && s.id === app.currentSessionId)"
+              @click="openSession(p.path, s.id)"
+            >
+              <span
+                class="w-[5px] h-[5px] rounded-full shrink-0"
+                :class="p.path === currentPath && s.id === app.currentSessionId ? 'bg-accent' : 'bg-faint'"
+              />
+              <span class="flex-1 truncate">{{ s.title || '未命名会话' }}</span>
+              <span class="font-mono text-[10px] text-faint group-hover:hidden">{{ relativeTime(s.updated_at as number | undefined) }}</span>
+              <button
+                class="hidden group-hover:grid place-items-center w-[22px] h-[22px] rounded-md text-faint hover:text-danger hover:bg-danger/10 text-xs"
+                title="删除会话"
+                :disabled="app.running"
+                @click.stop="removeOne(p.path, s.id, s.title)"
+              >✕</button>
+            </button>
+            <p v-if="sessionsOf(p.path).length === 0" class="px-3 py-2 text-xs text-faint">暂无会话 · 点 + 新建</p>
+          </div>
+        </div>
+        <p v-if="projectList.length === 0" class="text-center text-faint text-xs py-8">点 + 添加项目文件夹</p>
+      </template>
+
+      <template v-else>
+        <button
+          v-for="row in recentFlat"
+          :key="`${row.path}:${row.session.id}`"
+          class="w-full text-left px-2.5 py-2 rounded-lg mb-0.5"
+          :class="row.path === currentPath && row.session.id === app.currentSessionId ? 'bg-surface-3' : 'hover:bg-surface-2'"
+          @click="openSession(row.path, row.session.id)"
+        >
+          <div class="text-[12.5px] text-ink truncate">{{ row.session.title || '未命名会话' }}</div>
+          <div class="font-mono text-[10.5px] text-faint mt-0.5">
+            {{ row.name }} · {{ relativeTime(row.session.updated_at as number | undefined) }}
+          </div>
+        </button>
+        <p v-if="recentFlat.length === 0" class="text-center text-faint text-xs py-8">还没有会话</p>
+      </template>
+    </div>
+
+    <div class="border-t border-line px-3.5 py-2.5 text-[11px] text-faint space-y-1">
+      <div class="flex justify-between items-center">
+        <span>项目 = 文件夹 · 会话在其下</span>
+        <span class="text-accent">权限 →</span>
+      </div>
+      <div class="font-mono text-[10.5px] flex justify-between opacity-80">
+        <span class="truncate max-w-[160px]" :title="currentPath">{{ currentName }}</span>
+        <span>{{ app.state?.sandbox ? 'sandbox on' : 'sandbox off' }}</span>
+      </div>
     </div>
   </aside>
 </template>

@@ -1,0 +1,15 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "scene": "codingmate",
+  "version": "v011",
+  "options": [
+    {
+      "option": "option-01",
+      "label": "White face green eyes",
+      "file": "originals/option-01.png",
+      "sha256": "97bf01dd237112abb445ad4bc719ccd8f9068b5d7c444d28309a51cb1a149037",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

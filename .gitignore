@@ -7,6 +7,9 @@ __pycache__/
 dist/
 build/
 *.spec
+!packaging/*.spec
+packaging/dmg-root/
+*.dmg
 .open-vibecoding/
 .agents/
 .claude/
@@ -20,3 +23,19 @@ web/dist/
 
 # 前端构建产物（由 web/ 工程生成）
 src/codingagent/server/web/
+
+# 本地环境变量与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa
+id_rsa.*
+*.p12
+*.pfx
+credentials.json
+secrets.json
+
+# 本机用户数据（勿入库）
+.codingagent/

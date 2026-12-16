@@ -5,7 +5,7 @@ Ego Lite 是面向人与 AI 协作的 Chromium 浏览器，Agent 可以复用用
 独立 Node 进程执行一段包装脚本，TaskSpace/标签页在浏览器侧持久化，因此工具
 本身保持无状态，跨调用靠任务空间名（goal）续接。
 
-只读动作（状态/快照/打开网址/截图）在只读权限模式下直接执行；点击、填表、
+只读动作（状态/快照/截图）在只读权限模式下直接执行；打开网址、点击、填表、
 按键、页面内 JS、交接控制等会改变页面状态的动作走审批。
 """
 
@@ -28,8 +28,9 @@ MAX_GOAL = 120
 MAX_EVAL = 20_000
 RESULT_MARKER = "__EGO_RESULT__"
 
-READ_ACTIONS = ("status", "snapshot", "navigate", "screenshot")
-WRITE_ACTIONS = ("click", "fill", "press", "eval", "handoff")
+# navigate 会改变标签页状态并可能触发站点副作用，不算只读。
+READ_ACTIONS = ("status", "snapshot", "screenshot")
+WRITE_ACTIONS = ("navigate", "click", "fill", "press", "eval", "handoff")
 ACTIONS = READ_ACTIONS + WRITE_ACTIONS
 
 # ego-browser --ego-server-name 允许的字符（见 CLI --help）。
@@ -137,8 +138,8 @@ class BrowserTool(BaseTool):
     description = (
         "操控 Ego Lite 浏览器（复用用户已登录的网站）。同一 goal 的多次调用复用同一个"
         "任务空间与标签页：先 navigate 打开网址，再用 snapshot 获取带 ref 的无障碍快照，"
-        "之后用快照里的 @ref 或 CSS/role 选择器 click/fill。snapshot/screenshot/navigate "
-        "为只读；click/fill/press/eval/handoff 需要用户批准。需要用户登录或过验证码时用 handoff。"
+        "之后用快照里的 @ref 或 CSS/role 选择器 click/fill。status/snapshot/screenshot "
+        "为只读；navigate/click/fill/press/eval/handoff 需要用户批准。需要用户登录或过验证码时用 handoff。"
     )
     input_schema = schema(
         {
@@ -146,9 +147,9 @@ class BrowserTool(BaseTool):
                 "type": "string",
                 "enum": list(ACTIONS),
                 "description": (
-                    "status=看空间与标签页；snapshot=页面语义快照；navigate=打开网址；"
-                    "click/fill/press=操作元素；eval=页面内执行 JS；screenshot=截图存文件；"
-                    "handoff=把控制权交给用户登录"
+                    "status=看空间与标签页；snapshot=页面语义快照；screenshot=截图存文件（只读）；"
+                    "navigate=打开网址；click/fill/press=操作元素；eval=页面内执行 JS；"
+                    "handoff=把控制权交给用户登录（写操作需批准）"
                 ),
             },
             "goal": {

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>codingAgent · Quiet Precision</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;560;600&family=JetBrains+Mono:wght@400;500&display=swap');
+  :root {
+    --bg: #070809;
+    --panel: #0d0e10;
+    --elev: #121316;
+    --line: rgba(255,255,255,0.06);
+    --line-2: rgba(255,255,255,0.09);
+    --text: #e8eaed;
+    --text-2: #9aa3ad;
+    --text-3: #5c6570;
+    --accent: #8eb1ff;
+    --accent-soft: rgba(142,177,255,0.12);
+    --ok: #3ecf8e;
+    --warn: #c4a574;
+    --warn-bg: rgba(196,165,116,0.08);
+    --warn-line: rgba(196,165,116,0.28);
+    --radius: 10px;
+    --sans: "Inter", "PingFang SC", "SF Pro Text", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1440px; height: 900px; overflow: hidden;
+    background: #1a1b1e;
+    display: grid; place-items: center;
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .frame {
+    width: 1360px; height: 820px;
+    background: var(--bg);
+    border-radius: 14px;
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow:
+      0 0 0 1px rgba(0,0,0,0.6),
+      0 40px 80px rgba(0,0,0,0.55),
+      0 8px 24px rgba(0,0,0,0.4);
+    display: grid;
+    grid-template-rows: 44px 1fr 30px;
+    overflow: hidden;
+  }
+  .top {
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, #0c0d0f, #0a0b0c);
+  }
+  .traffic { display: flex; gap: 7px; margin-right: 6px; }
+  .traffic i { width: 10px; height: 10px; border-radius: 50%; opacity: 0.85; }
+  .traffic .r { background: #ff5f57; }
+  .traffic .y { background: #febc2e; }
+  .traffic .g { background: #28c840; }
+  .brand {
+    font-size: 13px; font-weight: 560; letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .chip {
+    height: 24px; padding: 0 10px; border-radius: 6px;
+    border: 1px solid var(--line-2); background: var(--elev);
+    color: var(--text-2); font-size: 11.5px; font-weight: 450;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip b { color: var(--text); font-weight: 500; }
+  .chip .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,0.12);
+  }
+  .spacer { flex: 1; }
+  .top-meta { font-size: 11px; color: var(--text-3); letter-spacing: 0.02em; }
+
+  .main { display: grid; grid-template-columns: 52px 228px 1fr; min-height: 0; }
+
+  .rail {
+    border-right: 1px solid var(--line);
+    background: var(--panel);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 14px 0; gap: 6px;
+  }
+  .rail .ico {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: grid; place-items: center;
+    color: var(--text-3); font-size: 14px;
+  }
+  .rail .ico.active {
+    background: var(--accent-soft); color: var(--accent);
+  }
+  .rail .grow { flex: 1; }
+  .rail .avatar {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, #2a3140, #1a1e28);
+    border: 1px solid var(--line-2);
+    color: var(--accent); font-size: 10px; font-weight: 600;
+    display: grid; place-items: center; font-family: var(--mono);
+  }
+
+  .side {
+    border-right: 1px solid var(--line);
+    background: var(--panel);
+    display: flex; flex-direction: column; min-height: 0;
+    padding: 14px 12px;
+  }
+  .new {
+    height: 34px; border-radius: 8px;
+    border: 1px solid var(--line-2);
+    background: transparent; color: var(--text);
+    font: 500 12.5px/1 var(--sans);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    margin-bottom: 16px;
+  }
+  .new span { color: var(--accent); font-size: 15px; font-weight: 400; }
+  .sec {
+    font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-3);
+    padding: 0 8px 8px;
+  }
+  .sess {
+    padding: 10px 10px; border-radius: 8px; margin-bottom: 2px;
+  }
+  .sess.active { background: rgba(255,255,255,0.035); }
+  .sess .t {
+    font-size: 12.5px; font-weight: 450; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sess.active .t { font-weight: 500; }
+  .sess .m {
+    margin-top: 3px; font-family: var(--mono);
+    font-size: 10.5px; color: var(--text-3);
+  }
+  .side-foot {
+    margin-top: auto; padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-family: var(--mono); font-size: 10.5px; color: var(--text-3);
+    display: flex; justify-content: space-between;
+  }
+
+  .chat {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--bg);
+  }
+  .stream {
+    flex: 1; overflow: hidden; padding: 28px 56px 12px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .user {
+    align-self: flex-end; max-width: 520px;
+    padding: 12px 16px; border-radius: 14px 14px 4px 14px;
+    background: rgba(142,177,255,0.08);
+    border: 1px solid rgba(142,177,255,0.14);
+    color: var(--text); font-size: 13.5px; line-height: 1.55;
+    font-weight: 450; letter-spacing: -0.01em;
+  }
+  .ai-block { max-width: 720px; }
+  .ai-name {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 10px;
+  }
+  .ai-mark {
+    width: 22px; height: 22px; border-radius: 6px;
+    background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 9px; font-weight: 500;
+  }
+  .ai-name span {
+    font-size: 11.5px; color: var(--text-3); font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+  .ai-prose {
+    font-size: 14.5px; line-height: 1.65; color: var(--text);
+    font-weight: 400; letter-spacing: -0.015em;
+    margin-bottom: 18px;
+  }
+  .timeline {
+    border-left: 1px solid var(--line-2);
+    margin-left: 10px; padding-left: 18px;
+    display: flex; flex-direction: column; gap: 0;
+  }
+  .step {
+    position: relative; padding: 9px 0;
+    display: grid; grid-template-columns: 52px 1fr auto;
+    gap: 12px; align-items: baseline;
+  }
+  .step::before {
+    content: ""; position: absolute;
+    left: -22px; top: 15px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--bg); border: 1.5px solid var(--text-3);
+  }
+  .step.ok::before { border-color: var(--ok); background: rgba(62,207,142,0.25); }
+  .step .k {
+    font-family: var(--mono); font-size: 11px; font-weight: 500;
+    color: var(--accent); letter-spacing: 0.02em;
+  }
+  .step .s {
+    font-size: 12.5px; color: var(--text-2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .step .s code {
+    font-family: var(--mono); font-size: 11.5px; color: var(--text);
+  }
+  .step .d {
+    font-family: var(--mono); font-size: 10.5px; color: var(--text-3);
+  }
+  .sql {
+    margin: 4px 0 8px; border: 1px solid var(--line);
+    border-radius: 8px; overflow: hidden; background: var(--elev);
+  }
+  .sql pre {
+    padding: 10px 12px; font-family: var(--mono); font-size: 11px;
+    color: var(--text-2); line-height: 1.55; border-bottom: 1px solid var(--line);
+  }
+  .sql table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+  .sql th, .sql td { padding: 7px 12px; text-align: left; border-top: 1px solid var(--line); }
+  .sql th { color: var(--text-3); font-weight: 500; }
+  .sql td { color: var(--text-2); }
+  .sql td:nth-child(3) { color: var(--warn); }
+
+  .approve {
+    margin-top: 10px; padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--warn-line);
+    background: var(--warn-bg);
+    display: flex; align-items: center; gap: 14px;
+  }
+  .approve .copy { flex: 1; min-width: 0; }
+  .approve .h {
+    font-size: 12.5px; font-weight: 500; color: var(--warn);
+    margin-bottom: 2px;
+  }
+  .approve .p {
+    font-size: 12px; color: var(--text-2); line-height: 1.45;
+  }
+  .approve .p code { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
+  .btns { display: flex; gap: 8px; flex-shrink: 0; }
+  .btn {
+    height: 30px; padding: 0 12px; border-radius: 7px;
+    font: 500 12px/1 var(--sans); border: 1px solid transparent;
+  }
+  .btn.primary { background: var(--warn); color: #1a140c; border: none; }
+  .btn.ghost { background: transparent; color: var(--text-2); border-color: var(--line-2); }
+
+  .composer-wrap {
+    padding: 10px 56px 18px;
+  }
+  .composer {
+    border: 1px solid var(--line-2);
+    background: var(--elev);
+    border-radius: 14px;
+    padding: 12px 14px 10px;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.25);
+  }
+  .composer .ph {
+    font-size: 13.5px; color: var(--text-3); min-height: 40px;
+    letter-spacing: -0.01em;
+  }
+  .composer .bar {
+    display: flex; align-items: center; gap: 10px; margin-top: 8px;
+  }
+  .composer .bar .hint {
+    font-size: 11.5px; color: var(--text-3);
+    padding: 4px 8px; border-radius: 5px; border: 1px solid var(--line);
+  }
+  .composer .bar .meta {
+    margin-left: auto; font-family: var(--mono);
+    font-size: 10.5px; color: var(--text-3);
+  }
+  .send {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: var(--accent); color: #0a0c12;
+    display: grid; place-items: center; border: none;
+    font-size: 14px; font-weight: 600;
+  }
+
+  .status {
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    display: flex; align-items: center; gap: 16px;
+    padding: 0 18px;
+    font-family: var(--mono); font-size: 10.5px; color: var(--text-3);
+  }
+  .status .ok { color: var(--ok); }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <header class="top">
+      <div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+      <div class="brand">codingAgent</div>
+      <div class="chip"><b>payment-api</b> · main</div>
+      <div class="chip">ark-code-latest</div>
+      <div class="spacer"></div>
+      <div class="chip"><span class="dot"></span> SSE</div>
+      <div class="top-meta">perm · 全放行</div>
+    </header>
+
+    <div class="main">
+      <nav class="rail">
+        <div class="ico active">⌘</div>
+        <div class="ico">◎</div>
+        <div class="ico">⬡</div>
+        <div class="grow"></div>
+        <div class="avatar">AI</div>
+      </nav>
+
+      <aside class="side">
+        <button class="new"><span>+</span> 新会话</button>
+        <div class="sec">会话</div>
+        <div class="sess active">
+          <div class="t">支付接口 p95 飙升排查</div>
+          <div class="m">今天 · 4 轮</div>
+        </div>
+        <div class="sess">
+          <div class="t">熔断器重构</div>
+          <div class="m">昨天 · 12 轮</div>
+        </div>
+        <div class="sess">
+          <div class="t">Redis 热 key 分析</div>
+          <div class="m">周一 · 6 轮</div>
+        </div>
+        <div class="sess">
+          <div class="t">容器 OOM 复盘</div>
+          <div class="m">上周 · 9 轮</div>
+        </div>
+        <div class="side-foot">
+          <span>127.0.0.1</span>
+          <span>v0.1</span>
+        </div>
+      </aside>
+
+      <section class="chat">
+        <div class="stream">
+          <div class="user">线上支付接口 p95 从 120ms 飙到 1.8s，帮我排查，顺便给订单查询加个超时熔断。</div>
+
+          <div class="ai-block">
+            <div class="ai-name">
+              <div class="ai-mark">AI</div>
+              <span>基础设施 Copilot</span>
+            </div>
+            <div class="ai-prose">我先改代码，再沿请求链路排查数据库、缓存和容器日志。全程只读查询，写操作会先找你确认。</div>
+
+            <div class="timeline">
+              <div class="step ok">
+                <div class="k">Edit</div>
+                <div class="s"><code>order_service.py</code> · 加入 CircuitBreaker · timeout=800ms</div>
+                <div class="d">0.03s</div>
+              </div>
+              <div class="step ok">
+                <div class="k">Bash</div>
+                <div class="s">pytest payment-api/tests/order · 25 passed</div>
+                <div class="d">3.41s</div>
+              </div>
+              <div class="step ok">
+                <div class="k">OpsSql</div>
+                <div class="s">prod-mysql · 慢查询 digest</div>
+                <div class="d">0.82s</div>
+              </div>
+              <div class="sql">
+                <pre>SELECT digest_text, count_star, avg_timer_wait/1e9 AS avg_ms
+FROM performance_schema.events_statements_summary_by_digest
+ORDER BY avg_timer_wait DESC LIMIT 5;</pre>
+                <table>
+                  <thead><tr><th>digest_text</th><th>count</th><th>avg_ms</th></tr></thead>
+                  <tbody>
+                    <tr><td>SELECT … FROM orders WHERE …</td><td>18.2k</td><td>914.2</td></tr>
+                    <tr><td>UPDATE orders SET status…</td><td>4.1k</td><td>122.0</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="approve">
+              <div class="copy">
+                <div class="h">需要确认 · 写操作</div>
+                <div class="p">OpsRedis 请求在 <code>prod-redis</code> 执行 <code>FLUSHDB</code>（约 18,204 keys，不可逆）</div>
+              </div>
+              <div class="btns">
+                <button class="btn primary">允许一次</button>
+                <button class="btn ghost">拒绝</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="composer">
+            <div class="ph">描述任务，或继续追问…</div>
+            <div class="bar">
+              <span class="hint">/ 命令</span>
+              <span class="hint">@ 文件</span>
+              <span class="meta">ctx 42% · 14.0k tok</span>
+              <button class="send">↑</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="status">
+      <span class="ok">● 已连接</span>
+      <span>tokens 14,076</span>
+      <span>$0.0463</span>
+      <span style="margin-left:auto">sandbox · 空闲</span>
+    </footer>
+  </div>
+</body>
+</html>

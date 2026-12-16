@@ -19,11 +19,11 @@ READ_HEADS = frozenset(
     {
         "ls", "cat", "head", "tail", "less", "more", "stat", "file", "wc",
         "df", "du", "free", "vmstat", "iostat", "mpstat", "pidstat", "sar",
-        "uptime", "uname", "hostname", "hostnamectl", "id", "who", "w", "users",
+        "uptime", "uname", "hostname", "id", "who", "w", "users",
         "date", "env", "printenv", "which", "whereis", "ldd", "lsof", "findmnt",
         "ip", "ss", "netstat", "ping", "ping6", "traceroute", "dig", "nslookup",
         "host", "ps", "pgrep", "pidof", "top", "htop", "nproc", "sensors",
-        "timedatectl", "lsblk", "lsusb", "lspci", "md5sum", "sha1sum",
+        "lsblk", "lsusb", "lspci", "md5sum", "sha1sum",
         "sha256sum", "zcat", "bzcat", "tree", "realpath", "readlink",
         "basename", "dirname", "grep", "egrep", "fgrep", "rg", "jq", "pwd",
         "echo", "printf", "test", "journalctl", "cd",
@@ -39,17 +39,51 @@ READ_SUBCOMMANDS = {
     "service": {"status"},
     "docker": {
         "ps", "images", "inspect", "logs", "version", "info", "stats", "top",
-        "port", "network", "volume", "diff",
+        "port", "diff",
     },
     "kubectl": {"get", "describe", "logs", "top", "version", "explain"},
     "git": {
-        "status", "log", "diff", "show", "blame", "branch", "remote", "ls-files",
-        "tag",
+        "status", "log", "diff", "show", "blame", "ls-files",
+    },
+    "timedatectl": {"status", "show", "list-timezones"},
+    "hostnamectl": {"status", "show"},
+}
+
+# 第二段仍可能写：需再核对第三段或标志（如 docker network rm、git branch -D）。
+NESTED_READ = {
+    "docker": {
+        "network": frozenset({"ls", "inspect"}),
+        "volume": frozenset({"ls", "inspect"}),
+    },
+    "git": {
+        "branch": frozenset(),
+        "remote": frozenset(),
+        "tag": frozenset(),
     },
 }
 
+GIT_WRITE_SUBS = frozenset(
+    {
+        "add", "remove", "rm", "set-url", "rename", "prune", "update",
+        "set-head", "set-branches",
+    }
+)
+GIT_WRITE_FLAGS = frozenset(
+    {"-d", "-D", "-m", "-M", "-c", "-C", "-f", "--delete", "--force"}
+)
+
 # 名单内仍需排除的破坏性参数。
-BLOCKED_FLAGS = {"journalctl": ("--vacuum",)}
+BLOCKED_FLAGS = {
+    "journalctl": ("--vacuum",),
+    "date": ("-s", "--set"),
+}
+
+# 命令替换 / 进程替换会嵌套任意 shell，只看命令头不够。
+SUBSTITUTION = re.compile(r"`|\$\(|\$\{|<\(|>\(")
+IP_OBJECTS = frozenset(
+    {"a", "addr", "address", "l", "link", "r", "route", "rule", "n", "neigh"}
+)
+IP_READ_VERBS = frozenset({"show", "list", "get", "help", "brief"})
 
 
 def _segments(command: str) -> list[list[str]]:
@@ -65,6 +99,79 @@ def _segments(command: str) -> list[list[str]]:
     return words
 
 
+def _is_option(token: str) -> bool:
+    return token.startswith("-")
+
+
+def _git_mutates(rest: list[str]) -> bool:
+    for token in rest:
+        if token in GIT_WRITE_SUBS or token in GIT_WRITE_FLAGS:
+            return True
+        if any(token.startswith(f"{flag}=") for flag in GIT_WRITE_FLAGS):
+            return True
+    return False
+
+
+def _docker_or_git_read(head: str, rest: list[str]) -> bool:
+    nested = NESTED_READ[head]
+    plain = READ_SUBCOMMANDS[head]
+    if not rest:
+        return head == "git"  # 裸 `git` 只是用法说明
+    sub = rest[0]
+    if _is_option(sub):
+        return False
+    if sub in nested:
+        allowed = nested[sub]
+        if allowed:
+            return len(rest) >= 2 and rest[1] in allowed
+        return not _git_mutates(rest[1:])
+    return sub in plain
+
+
+def _ip_is_read(rest: list[str]) -> bool:
+    if not rest:
+        return False
+    if rest[0] in IP_READ_VERBS:
+        return True
+    if rest[0] not in IP_OBJECTS:
+        return False
+    if len(rest) == 1 or _is_option(rest[1]) or rest[1] in IP_READ_VERBS:
+        return True
+    return False
+
+
+def _segment_is_read(words: list[str]) -> bool:
+    head = os.path.basename(words[0])
+    rest = words[1:]
+
+    if head in NESTED_READ:
+        return _docker_or_git_read(head, rest)
+
+    if head in READ_SUBCOMMANDS:
+        if not rest or _is_option(rest[0]):
+            return False
+        return rest[0] in READ_SUBCOMMANDS[head]
+
+    if head not in READ_HEADS:
+        return False
+
+    if head == "hostname":
+        return all(_is_option(token) for token in rest)
+    if head == "ip":
+        return _ip_is_read(rest)
+
+    for flag in BLOCKED_FLAGS.get(head, ()):
+        # 长选项允许前缀（--vacuum-time）；短选项只精确匹配，避免 -s 误伤 -something
+        if any(
+            token == flag
+            or token.startswith(f"{flag}=")
+            or (flag.startswith("--") and token.startswith(flag))
+            for token in rest
+        ):
+            return False
+    return True
+
+
 def command_kind(command: str) -> str:
     """``"read"`` only when every segment is a known look-only command."""
     stripped = command.strip()
@@ -72,23 +179,14 @@ def command_kind(command: str) -> str:
         raise ValueError("命令不能为空")
     if any(token in stripped for token in (">", ">>", "<")):
         return "write"
+    if SUBSTITUTION.search(stripped):
+        return "write"
     segments = _segments(stripped)
     if not segments:
         return "write"
     for words in segments:
-        head = os.path.basename(words[0])
-        rest = words[1:]
-        if head in READ_SUBCOMMANDS:
-            allowed = READ_SUBCOMMANDS[head]
-            if not rest or rest[0].startswith("-"):
-                return "write"
-            if rest[0] not in allowed:
-                return "write"
-        elif head not in READ_HEADS:
+        if not words or not _segment_is_read(words):
             return "write"
-        for flag in BLOCKED_FLAGS.get(head, ()):
-            if any(token.startswith(flag) for token in rest):
-                return "write"
     return "read"
 
 

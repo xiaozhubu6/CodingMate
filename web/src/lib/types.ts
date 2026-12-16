@@ -8,6 +8,8 @@ export interface StateInfo {
   sandbox_available: boolean
   running: boolean
   session_id: string
+  /** false：当前项目尚无落盘会话（仅占位） */
+  has_session?: boolean
 }
 
 export interface ModelInfo {
@@ -165,4 +167,21 @@ export interface CompactResult {
   after_tokens: number
   trimmed_tool_results: number
   summarized: boolean
+  unchanged?: boolean
+}
+
+export interface UsageTotals {
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+}
+
+export interface UsageStats {
+  total: UsageTotals
+}
+
+export interface TokenStats {
+  tokens: number
+  input_tokens?: number
+  output_tokens?: number
 }

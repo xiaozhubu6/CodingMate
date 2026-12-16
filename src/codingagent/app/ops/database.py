@@ -15,14 +15,18 @@ QUERY_LIMIT = 200
 
 # 语句开头的动词：这些不可能改数据。
 READ_STATEMENTS = {"select", "show", "desc", "describe", "explain", "with"}
-# 挂在只读语句里的写形状：加锁、落盘到服务器文件。
+# 挂在只读语句里的写形状：建表/变量、加锁、落盘到服务器文件。
 READ_SHAPE_WRITES = (
-    re.compile(r"\binto\s+(?:outfile|dumpfile)\b", re.IGNORECASE),
+    # Postgres ``SELECT … INTO table`` / MySQL ``SELECT … INTO @var`` 都会改状态；
+    # ``INTO OUTFILE/DUMPFILE`` 也一并覆盖。
+    re.compile(r"\binto\b", re.IGNORECASE),
     re.compile(r"\bfor\s+update\b", re.IGNORECASE),
     re.compile(r"\block\s+in\s+share\s+mode\b", re.IGNORECASE),
 )
 # `WITH … INSERT/UPDATE/DELETE`（Postgres）与 `EXPLAIN ANALYZE DELETE`（MySQL）会真的执行。
 EMBEDDED_MUTATION = re.compile(r"\b(?:insert|update|delete|merge)\b", re.IGNORECASE)
+# MySQL 版本条件注释会在服务端展开，分类前剥普通注释会漏掉。
+MYSQL_CONDITIONAL_COMMENT = re.compile(r"/\*!")
 LINE_COMMENT = re.compile(r"--[^\n]*")
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 STRING_LITERAL = re.compile(
@@ -43,6 +47,8 @@ def statement_kind(sql: str) -> str:
     Comments and literals are stripped first, so ``WHERE note LIKE '%update%'``
     stays a read while ``UPDATE`` cannot hide behind a comment.
     """
+    if MYSQL_CONDITIONAL_COMMENT.search(sql):
+        return "write"
     body = _bare(sql)
     if not body:
         raise ValueError("SQL 不能为空")

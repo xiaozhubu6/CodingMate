@@ -1,0 +1,31 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "scene": "full-app-redesign",
+  "version": "v001",
+  "options": [
+    {
+      "option": "option-01",
+      "label": "Focus Timeline",
+      "file": "originals/option-01.jpg",
+      "sha256": "5813baad320b8a9354c1260efcaa13cdfaf449c559b7fd21270a17d5f9a85b76",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "option": "option-02",
+      "label": "Workbench Split",
+      "file": "originals/option-02.jpg",
+      "sha256": "43db12ae5170421e3d7f0effe4a62694048182e6a0f551cf06dbf7b971f20918",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "option": "option-03",
+      "label": "Calm Command",
+      "file": "originals/option-03.jpg",
+      "sha256": "afae7ee900b010684ed2f85bb399cad25044a191d19f469b0793c2dc24925362",
+      "width": 1280,
+      "height": 720
+    }
+  ]
+}

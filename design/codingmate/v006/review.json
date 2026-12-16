@@ -1,0 +1,15 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "scene": "codingmate",
+  "version": "v006",
+  "options": [
+    {
+      "option": "option-01",
+      "label": "Bottom command output",
+      "file": "originals/option-01.png",
+      "sha256": "62c1b7f7dc677dbfdde1c9c99b36d2e7cba03d0d924470b189a7116cf58dd110",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

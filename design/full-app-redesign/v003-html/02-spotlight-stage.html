@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>codingAgent · Spotlight Stage</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;560;600&family=JetBrains+Mono:wght@400;500&display=swap');
+  :root {
+    --void: #050506;
+    --stage: #0c0d10;
+    --elev: #14161b;
+    --line: rgba(255,255,255,0.07);
+    --line-2: rgba(255,255,255,0.11);
+    --text: #f2f3f5;
+    --text-2: #a0a8b4;
+    --text-3: #636b78;
+    --accent: #9aa8ff;
+    --ok: #45d19a;
+    --sans: "Inter", "PingFang SC", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1440px; height: 900px; overflow: hidden;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 40%, #12141a 0%, var(--void) 70%);
+    display: grid; place-items: center;
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .stage {
+    width: 1180px; height: 740px;
+    background: linear-gradient(180deg, #101218 0%, var(--stage) 40%);
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.1);
+    box-shadow:
+      0 0 0 1px rgba(0,0,0,0.8),
+      0 50px 100px rgba(0,0,0,0.65),
+      0 0 80px rgba(154,168,255,0.04);
+    display: grid;
+    grid-template-rows: 52px 1fr;
+    overflow: hidden;
+    position: relative;
+  }
+  .nav {
+    display: flex; align-items: center; justify-content: center;
+    gap: 4px; border-bottom: 1px solid var(--line);
+    position: relative;
+  }
+  .seg {
+    display: flex; gap: 2px; padding: 3px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .seg button {
+    height: 28px; padding: 0 16px; border: none; border-radius: 7px;
+    background: transparent; color: var(--text-3);
+    font: 500 12.5px/1 var(--sans);
+  }
+  .seg button.on {
+    background: rgba(255,255,255,0.07);
+    color: var(--text);
+  }
+  .proj {
+    position: absolute; left: 20px;
+    font-size: 12px; color: var(--text-2); font-weight: 450;
+  }
+  .proj b { color: var(--text); font-weight: 560; }
+  .close {
+    position: absolute; right: 18px;
+    width: 28px; height: 28px; border-radius: 8px;
+    display: grid; place-items: center; color: var(--text-3);
+    border: 1px solid transparent; font-size: 14px;
+  }
+
+  .body {
+    display: grid; grid-template-columns: 1fr 1.15fr; min-height: 0;
+  }
+  .left {
+    border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0;
+    padding: 22px 24px 18px;
+  }
+  .label {
+    font-size: 11px; font-weight: 500; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--text-3);
+    margin-bottom: 18px;
+  }
+  .msg-user {
+    text-align: right; margin-bottom: 20px;
+  }
+  .msg-user p {
+    display: inline-block; max-width: 92%;
+    font-size: 13px; line-height: 1.55; color: var(--text-2);
+    letter-spacing: -0.01em;
+  }
+  .msg-ai { margin-bottom: 16px; }
+  .msg-ai .who {
+    font-size: 11px; color: var(--accent); font-weight: 500;
+    margin-bottom: 8px; letter-spacing: 0.02em;
+  }
+  .msg-ai p {
+    font-size: 14px; line-height: 1.65; color: var(--text);
+    letter-spacing: -0.015em; margin-bottom: 14px;
+  }
+  .actions {
+    display: flex; flex-direction: column; gap: 6px;
+    margin-bottom: 14px;
+  }
+  .act {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 12px; color: var(--text-2);
+    padding: 6px 0;
+  }
+  .act .check {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: rgba(69,209,154,0.12); color: var(--ok);
+    display: grid; place-items: center; font-size: 10px; flex-shrink: 0;
+  }
+  .act code {
+    font-family: var(--mono); font-size: 11.5px; color: var(--text);
+  }
+  .act .t { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--text-3); }
+
+  .composer {
+    margin-top: auto;
+    background: var(--elev);
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex; align-items: center; gap: 12px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+  }
+  .composer .ph { flex: 1; font-size: 13.5px; color: var(--text-3); }
+  .composer .go {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: var(--accent); color: #0a0b12;
+    display: grid; place-items: center; font-weight: 600; border: none;
+  }
+
+  .right {
+    display: flex; flex-direction: column; min-height: 0;
+    padding: 18px 20px 18px;
+    background: rgba(0,0,0,0.18);
+  }
+  .tabs {
+    display: flex; gap: 18px; margin-bottom: 16px;
+    border-bottom: 1px solid var(--line); padding-bottom: 10px;
+  }
+  .tabs span {
+    font-size: 12.5px; color: var(--text-3); font-weight: 450;
+    padding-bottom: 10px; margin-bottom: -11px;
+  }
+  .tabs span.on {
+    color: var(--text); border-bottom: 1.5px solid var(--accent);
+  }
+  .panel {
+    flex: 1; min-height: 0;
+    background: var(--elev);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .panel .head {
+    padding: 12px 14px; border-bottom: 1px solid var(--line);
+    font-family: var(--mono); font-size: 11px; color: var(--text-3);
+  }
+  .panel pre {
+    padding: 14px; font-family: var(--mono); font-size: 11.5px;
+    line-height: 1.6; color: var(--text-2); flex: none;
+  }
+  .panel pre .kw { color: var(--accent); }
+  .panel pre .num { color: #e8b4a0; }
+  .table-wrap { flex: 1; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+  th, td { padding: 10px 14px; text-align: left; border-top: 1px solid var(--line); }
+  th { color: var(--text-3); font-weight: 500; font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; }
+  td { color: var(--text-2); }
+  td.hot { color: #e8b4a0; }
+
+  .sheet {
+    margin-top: 14px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    padding: 16px 18px;
+    display: flex; align-items: center; gap: 16px;
+    backdrop-filter: blur(8px);
+  }
+  .sheet .copy { flex: 1; }
+  .sheet .h {
+    font-size: 13px; font-weight: 560; color: var(--text);
+    letter-spacing: -0.01em; margin-bottom: 4px;
+  }
+  .sheet .p { font-size: 12px; color: var(--text-2); line-height: 1.45; }
+  .sheet .p code { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
+  .sheet .btns { display: flex; gap: 8px; }
+  .sheet .yes {
+    height: 34px; padding: 0 16px; border-radius: 9px; border: none;
+    background: #f4f5f7; color: #0c0d10; font: 560 12.5px/1 var(--sans);
+  }
+  .sheet .no {
+    height: 34px; padding: 0 14px; border-radius: 9px;
+    background: transparent; color: var(--text-2);
+    border: 1px solid var(--line-2); font: 500 12.5px/1 var(--sans);
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <header class="nav">
+      <div class="proj"><b>payment-api</b> · main · ark-code-latest</div>
+      <div class="seg">
+        <button class="on">对话</button>
+        <button>产物</button>
+        <button>设置</button>
+      </div>
+      <div class="close">✕</div>
+    </header>
+
+    <div class="body">
+      <section class="left">
+        <div class="label">Copilot</div>
+        <div class="msg-user">
+          <p>线上支付接口 p95 从 120ms 飙到 1.8s，帮我排查，顺便给订单查询加个超时熔断。</p>
+        </div>
+        <div class="msg-ai">
+          <div class="who">基础设施 Copilot</div>
+          <p>我先改代码，再沿请求链路排查数据库与缓存。写操作会先找你确认。</p>
+          <div class="actions">
+            <div class="act"><span class="check">✓</span><span>Edit <code>order_service.py</code></span><span class="t">0.03s</span></div>
+            <div class="act"><span class="check">✓</span><span>Bash · pytest 25 passed</span><span class="t">3.41s</span></div>
+            <div class="act"><span class="check">✓</span><span>OpsSql · 慢查询 digest</span><span class="t">0.82s</span></div>
+          </div>
+        </div>
+        <div class="composer">
+          <div class="ph">描述任务…</div>
+          <button class="go">↑</button>
+        </div>
+      </section>
+
+      <section class="right">
+        <div class="tabs">
+          <span>Edit</span>
+          <span>Terminal</span>
+          <span class="on">SQL</span>
+        </div>
+        <div class="panel">
+          <div class="head">prod-mysql · performance_schema</div>
+          <pre><span class="kw">SELECT</span> digest_text, count_star, avg_timer_wait/<span class="num">1e9</span> <span class="kw">AS</span> avg_ms
+<span class="kw">FROM</span> events_statements_summary_by_digest
+<span class="kw">ORDER BY</span> avg_timer_wait <span class="kw">DESC LIMIT</span> <span class="num">5</span>;</pre>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Digest</th><th>Count</th><th>Avg ms</th></tr></thead>
+              <tbody>
+                <tr><td>SELECT … FROM orders WHERE …</td><td>18,204</td><td class="hot">914.2</td></tr>
+                <tr><td>UPDATE orders SET status …</td><td>4,112</td><td>122.0</td></tr>
+                <tr><td>SELECT … FROM payments …</td><td>9,880</td><td>86.4</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sheet">
+          <div class="copy">
+            <div class="h">需要确认 · OpsRedis FLUSHDB</div>
+            <div class="p">将在 <code>prod-redis</code> 清空约 18,204 keys，不可逆</div>
+          </div>
+          <div class="btns">
+            <button class="yes">允许一次</button>
+            <button class="no">拒绝</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

@@ -25,9 +25,9 @@ def test_registry_includes_browser() -> None:
 
 def test_read_only_split_by_action() -> None:
     tool = BrowserTool()
-    for action in ("status", "snapshot", "navigate", "screenshot"):
+    for action in ("status", "snapshot", "screenshot"):
         assert tool.read_only_for({"action": action}) is True
-    for action in ("click", "fill", "press", "eval", "handoff"):
+    for action in ("navigate", "click", "fill", "press", "eval", "handoff"):
         assert tool.read_only_for({"action": action}) is False
 
 
@@ -204,7 +204,7 @@ def test_bridge_marks_read_only_per_action() -> None:
         registry = default_registry()
 
     bridge = ServerBridge(_Controller())
-    assert bridge.tool_is_read_only("Browser", {"action": "navigate"}) is True
+    assert bridge.tool_is_read_only("Browser", {"action": "navigate"}) is False
     assert bridge.tool_is_read_only("Browser", {"action": "snapshot"}) is True
     assert bridge.tool_is_read_only("Browser", {"action": "click"}) is False
     assert bridge.tool_is_read_only("Browser", {"action": "eval"}) is False

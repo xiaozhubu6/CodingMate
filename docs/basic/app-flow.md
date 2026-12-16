@@ -1,9 +1,20 @@
 # 产品流程说明
 
+## 启动方式
+
+| 方式 | 命令 / 操作 | 界面 |
+|---|---|---|
+| 开发 · 浏览器 | `.venv/bin/codingagent --ui web --workspace .` | 系统浏览器打开带 `token` 的 URL |
+| 开发 · 桌面 | `.venv/bin/codingagent --ui desktop --workspace .` | pywebview 原生窗口 |
+| 安装包 | `open -a CodingMate` 或双击 App | 原生窗口（打包入口固定 desktop） |
+| 打 DMG | `./scripts/build_dmg.sh` | 产出 `dist/CodingMate.app` 与 `.dmg` |
+
+完整安装与打包说明见根目录 [README.md](../../README.md) 与 [packaging/README.md](../../packaging/README.md)。
+
 ## 核心流程
 
 ```
-用户启动 codingagent
+用户启动 codingagent / CodingMate.app
   → Settings 加载（~/.codingagent/config.json）
   → AgentController 构建引擎、发现技能、启动 MCP、注册插件工具
   → 本地 FastAPI 在 127.0.0.1 随机端口起服务，生成一次性 token

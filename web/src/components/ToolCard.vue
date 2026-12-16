@@ -3,15 +3,16 @@ import { computed, ref, watch } from 'vue'
 import type { ChatItem } from '../lib/types'
 
 const props = defineProps<{ item: ChatItem }>()
-// 进行中的卡自动展开以便看实时输出；一旦完成自动折叠成单行。
-// 用户手动点过之后尊重其选择，不再自动改展开态。
-const open = ref(!props.item.done)
+const emit = defineEmits<{ jump: [toolId: string] }>()
+
+// 默认折叠成步骤行；运行中展开；用户点过之后不再自动改。
+const open = ref(false)
 const userTouched = ref(false)
 
 watch(
   () => props.item.done,
   (done) => {
-    if (done && !userTouched.value) open.value = false
+    if (!done && !userTouched.value) open.value = false
   },
 )
 
@@ -26,23 +27,24 @@ const summary = computed(() => {
     for (const k of keys) if (typeof a[k] === 'string' && a[k]) return String(a[k])
     return ''
   }
-  return (
+  const raw =
     pick(['sql', 'command', 'pattern', 'query', 'path', 'file_path', 'prompt', 'url', 'action', 'selector']) ||
-    Object.entries(a).map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' ').slice(0, 80)
-  )
+    Object.entries(a)
+      .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
+      .join(' ')
+  return raw.length > 72 ? `${raw.slice(0, 72)}…` : raw
 })
 
-const target = computed(() => {
+const pathHint = computed(() => {
   const a = props.item.args ?? {}
-  return String(a.profile ?? a.database ?? a.container ?? a.name ?? a.goal ?? a.workspace ?? '工作区')
+  const p = String(a.path ?? a.file_path ?? '')
+  return p
 })
 
 const isOps = computed(() => (props.item.name ?? '').startsWith('Ops'))
-const BROWSER_READ_ACTIONS = ['status', 'snapshot', 'navigate', 'screenshot']
+const BROWSER_READ_ACTIONS = ['status', 'snapshot', 'screenshot']
 const readOnly = computed(() => {
-  // 实时事件带引擎的权威判定（Browser 按 action 区分读写）。
   if (props.item.readOnly !== undefined) return props.item.readOnly ? true : undefined
-  // 历史回放没有该标记：Browser 按 action 兜底，其余沿用工具名规则。
   if (props.item.name === 'Browser') {
     const action = String((props.item.args ?? {}).action ?? '')
     return BROWSER_READ_ACTIONS.includes(action) ? true : undefined
@@ -51,39 +53,81 @@ const readOnly = computed(() => {
     ? true
     : undefined
 })
+
+async function copyPath() {
+  if (!pathHint.value) return
+  try {
+    await navigator.clipboard.writeText(pathHint.value)
+  } catch {
+    /* ignore */
+  }
+}
 </script>
 
 <template>
-  <div class="rounded-md border border-line bg-surface max-w-[860px] mb-1.5">
-    <button class="w-full h-[34px] px-3 flex items-center gap-2.5 font-mono text-xs text-left" @click="toggle">
-      <span class="w-3.5 text-center" :class="item.done ? (item.isError ? 'text-danger' : 'text-ok') : 'text-accent dot-run'">
-        {{ item.done ? (item.isError ? '✕' : '✓') : '◉' }}
-      </span>
-      <span class="text-accent font-semibold">{{ item.name }}</span>
-      <span class="text-muted">{{ target }}</span>
-      <span class="flex-1 truncate text-[11.5px] text-ink">{{ summary }}</span>
-      <span v-if="item.done" class="font-mono text-[10.5px] px-1.5 py-0.5 rounded border"
-        :class="item.isError
-          ? 'text-danger border-danger/40 bg-red-500/10'
-          : readOnly
-            ? 'text-ok border-ok/35 bg-ok/10'
-            : 'text-warn border-warn/40 bg-warn/10'">
-        {{ item.isError ? '错误' : readOnly ? '只读' : '写' }}
-      </span>
-      <span class="text-faint text-[10px]">{{ open ? '▾' : '▸' }}</span>
-    </button>
+  <div class="max-w-[640px] mb-0.5">
+    <div
+      class="grid grid-cols-[18px_minmax(52px,88px)_minmax(0,1fr)_auto] gap-2 items-center px-2 py-1.5 rounded-lg hover:bg-surface-2/80 cursor-pointer"
+      @click="toggle"
+    >
+      <span
+        class="w-4 h-4 rounded-full grid place-items-center text-[9px]"
+        :class="item.done
+          ? (item.isError ? 'bg-danger/15 text-danger' : 'bg-ok/15 text-ok')
+          : 'bg-accent/15 text-accent dot-run'"
+      >{{ item.done ? (item.isError ? '✕' : '✓') : '·' }}</span>
 
-    <div v-if="open" class="border-t border-line bg-bg rounded-b-md px-3.5 py-2.5">
-      <div class="font-mono text-[11.5px] text-faint mb-1.5">参数</div>
-      <pre class="font-mono text-[11.5px] text-ink whitespace-pre-wrap break-all">{{ JSON.stringify(item.args, null, 2) }}</pre>
-      <template v-if="item.done">
-        <div class="font-mono text-[10.5px] text-faint mt-2.5 mb-1.5">结果</div>
+      <span class="font-mono text-[11px] font-medium text-accent truncate">{{ item.name }}</span>
+
+      <div class="min-w-0 flex items-center gap-1.5">
+        <code class="min-w-0 truncate text-[12px] text-muted font-mono">{{ summary }}</code>
+        <button
+          v-if="item.toolId && item.done && (item.name === 'Bash' || item.name === 'OpsRemoteExec')"
+          class="shrink-0 text-[10.5px] text-accent hover:underline"
+          @click.stop="emit('jump', item.toolId!)"
+        >查看输出 ↓</button>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0" @click.stop>
+        <button
+          v-if="pathHint"
+          class="text-[10px] text-faint hover:text-accent px-1"
+          title="复制路径"
+          @click="copyPath"
+        >⧉</button>
+        <span
+          v-if="item.done"
+          class="font-mono text-[10px] px-1.5 py-0.5 rounded border"
+          :class="item.isError
+            ? 'text-danger border-danger/30 bg-danger/10'
+            : readOnly
+              ? 'text-ok border-ok/30 bg-ok/10'
+              : 'text-warn border-warn/30 bg-warn/10'"
+        >{{ item.isError ? '错误' : readOnly ? '只读' : '写' }}</span>
+        <span class="text-faint text-[10px] w-3 text-center">{{ open ? '▾' : '▸' }}</span>
+      </div>
+    </div>
+
+    <div v-if="open" class="ml-[26px] mb-1.5 rounded-lg border border-line bg-surface overflow-hidden">
+      <div class="px-3 py-2 border-b border-line flex items-center gap-2">
+        <span class="text-[10.5px] text-faint uppercase tracking-wide">参数</span>
+        <button
+          v-if="pathHint"
+          class="ml-auto text-[10.5px] text-accent hover:underline"
+          @click="copyPath"
+        >复制路径</button>
+      </div>
+      <pre class="px-3 py-2 font-mono text-[11px] text-muted whitespace-pre-wrap break-all max-h-40 overflow-y-auto">{{ JSON.stringify(item.args, null, 2) }}</pre>
+      <template v-if="item.done && item.output">
+        <div class="px-3 py-1.5 border-t border-line text-[10.5px] text-faint uppercase tracking-wide">结果</div>
         <pre
-          class="font-mono text-[11.5px] whitespace-pre-wrap break-all max-h-72 overflow-y-auto"
+          class="px-3 pb-2.5 font-mono text-[11px] whitespace-pre-wrap break-all max-h-48 overflow-y-auto"
           :class="item.isError ? 'text-danger' : 'text-muted'"
         >{{ item.output }}</pre>
       </template>
-      <div v-else class="font-mono text-[11px] text-accent mt-2">运行中<span class="cursor-blink">▌</span></div>
+      <div v-else-if="!item.done" class="px-3 py-2 border-t border-line font-mono text-[11px] text-accent">
+        运行中<span class="cursor-blink">▌</span>
+      </div>
     </div>
   </div>
 </template>

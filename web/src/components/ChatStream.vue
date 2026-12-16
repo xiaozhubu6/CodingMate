@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
-import { app, sendMessage, stopTurn } from '../stores/app'
+import { nextTick, ref, watch } from 'vue'
+import { app, reloadCurrentSession, refreshTokenStats, sendMessage, stopTurn } from '../stores/app'
 import { api, ApiError } from '../lib/api'
 import ToolCard from './ToolCard.vue'
 import ApprovalCard from './ApprovalCard.vue'
 import MarkdownText from './MarkdownText.vue'
+import MateBot from './MateBot.vue'
+import CommandOutput from './CommandOutput.vue'
 
 const draft = ref('')
 const scroller = ref<HTMLElement | null>(null)
-const sessionTokens = ref<number | null>(null)
 const compacting = ref(false)
 const compactMsg = ref('')
+const commandOut = ref<{ showTool: (id: string) => void } | null>(null)
 
 async function submit() {
   const text = draft.value
@@ -26,30 +28,29 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-async function refreshTokens() {
-  try {
-    sessionTokens.value = (await api.sessionTokens()).tokens
-  } catch {
-    /* 估算失败不阻塞界面 */
-  }
-}
-
 async function compact() {
+  if (app.running || compacting.value) return
   compacting.value = true
   compactMsg.value = ''
   try {
     const r = await api.compactSession()
-    compactMsg.value = `已压缩：${r.before_tokens} → ${r.after_tokens} tokens`
-    sessionTokens.value = r.after_tokens
+    await reloadCurrentSession()
+    await refreshTokenStats()
+    if (r.unchanged) {
+      compactMsg.value = '上下文已较短，无需压缩'
+    } else if (r.summarized) {
+      compactMsg.value = `已摘要压缩：${r.before_tokens.toLocaleString()} → ${r.after_tokens.toLocaleString()}`
+    } else {
+      compactMsg.value = `已裁剪工具输出：${r.before_tokens.toLocaleString()} → ${r.after_tokens.toLocaleString()}`
+    }
   } catch (err) {
     compactMsg.value = err instanceof ApiError ? err.message : '压缩失败'
   } finally {
     compacting.value = false
-    setTimeout(() => (compactMsg.value = ''), 4000)
+    setTimeout(() => (compactMsg.value = ''), 4500)
   }
 }
 
-// 新条目或流式文本到达时贴底滚动；用户上翻查看历史时不强行拉回。
 let stickToBottom = true
 watch(
   () => app.items.map((i) => (i.text ?? '') + (i.output ?? '')).join('|'),
@@ -61,106 +62,141 @@ watch(
 )
 watch(
   () => app.currentSessionId,
-  () => refreshTokens(),
+  () => {
+    void refreshTokenStats()
+  },
 )
-onMounted(refreshTokens)
+
 function onScroll() {
   const el = scroller.value
   if (!el) return
   stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
 }
+
+function jumpBash(toolId?: string) {
+  if (toolId) commandOut.value?.showTool(toolId)
+}
+
+const projectName = () => app.state?.workspace.split('/').filter(Boolean).pop() ?? '项目'
 </script>
 
 <template>
-  <main class="flex-1 flex flex-col min-h-0 bg-bg">
-    <div ref="scroller" class="flex-1 overflow-y-auto pt-6 pb-3" @scroll="onScroll">
-      <div v-if="app.items.length === 0" class="h-full grid place-items-center text-center px-6">
-        <div>
-          <div class="w-12 h-12 rounded-xl bg-accent/15 border border-accent/35 text-accent grid place-items-center font-mono text-lg mx-auto mb-3">AI</div>
-          <p class="text-ink-strong text-sm font-medium">基础设施 Copilot</p>
-          <p class="text-muted text-xs mt-1.5 max-w-sm">描述你的任务，Agent 会在权限管控下读改代码并排查数据库、缓存、容器与远程主机</p>
-          <p class="text-faint text-[11px] mt-3 font-mono">Enter 发送 · Shift+Enter 换行 · 运行中可随时中断</p>
+  <div class="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
+    <main class="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden bg-bg">
+      <div ref="scroller" class="flex-1 min-w-0 overflow-y-auto overflow-x-hidden pt-6 pb-3" @scroll="onScroll">
+        <div v-if="app.items.length === 0" class="h-full grid place-items-center text-center px-6">
+          <div>
+            <div class="mx-auto mb-3 w-fit">
+              <MateBot badge />
+            </div>
+            <p class="text-ink-strong text-sm font-medium">CodingMate</p>
+            <p class="text-muted text-xs mt-1.5 max-w-sm">
+              {{ app.sessions.length === 0
+                ? '当前项目还没有会话。点左侧「+ 新会话」，或直接输入开始。'
+                : '描述要写的代码，Agent 会在当前项目作用域内读改文件、跑命令与测试' }}
+            </p>
+            <p class="text-faint text-[11px] mt-3 font-mono">Enter 发送 · Shift+Enter 换行 · / 命令 · @ 文件</p>
+          </div>
         </div>
+
+        <template v-for="(item, idx) in app.items" :key="item.key">
+          <div v-if="item.kind === 'user'" class="flex flex-row-reverse gap-3 px-9 mb-5">
+            <div class="flex flex-col items-end max-w-[520px]">
+              <div class="rounded-[14px] rounded-tr-[4px] px-4 py-2.5 bg-accent/[0.09] border border-accent/20 text-ink-strong text-[13.5px] leading-relaxed whitespace-pre-wrap">
+                {{ item.text }}
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="px-9" :class="idx === 0 || app.items[idx - 1]?.kind === 'user' ? 'mb-2' : 'mb-1.5'">
+            <div
+              v-if="idx === 0 || app.items[idx - 1]?.kind === 'user'"
+              class="flex items-center gap-2.5 mb-2.5"
+            >
+              <MateBot badge />
+              <span class="text-[11px] text-faint font-medium">CodingMate · {{ projectName() }}</span>
+            </div>
+            <div class="max-w-[720px]">
+              <div v-if="item.kind === 'text'" class="text-[14.5px] leading-relaxed text-ink tracking-tight mb-3 max-w-[600px]">
+                <MarkdownText :source="item.text ?? ''" />
+              </div>
+              <details v-else-if="item.kind === 'thinking'" class="group mb-2 max-w-[600px]">
+                <summary class="cursor-pointer list-none flex items-center gap-1.5 text-[11px] text-faint hover:text-muted">
+                  <span class="text-[10px] group-open:rotate-90 transition-transform">▸</span>
+                  思考过程
+                </summary>
+                <p class="mt-1.5 text-muted text-[12px] leading-relaxed border-l-2 border-line pl-3 py-0.5 whitespace-pre-wrap">{{ item.text }}</p>
+              </details>
+              <p v-else-if="item.kind === 'notice'" class="text-faint text-[11px] font-mono mb-1">· {{ item.text }}</p>
+              <div v-else-if="item.kind === 'error'" class="text-danger text-xs bg-danger/10 border border-danger/30 rounded-lg px-3 py-2 mb-2 max-w-[600px]">
+                {{ item.text }}
+              </div>
+
+              <ToolCard v-else-if="item.kind === 'tool'" :item="item" @jump="jumpBash" />
+              <ApprovalCard v-else-if="item.kind === 'approval'" :item="item" />
+            </div>
+          </div>
+        </template>
       </div>
 
-      <template v-for="item in app.items" :key="item.key">
-        <!-- 用户：右侧 -->
-        <div v-if="item.kind === 'user'" class="flex flex-row-reverse gap-3 px-7 mb-5">
-          <div class="w-[30px] h-[30px] rounded-lg shrink-0 grid place-items-center text-[13px] font-semibold bg-surface-3 border border-line-strong text-ink">我</div>
-          <div class="flex flex-col items-end max-w-[560px]">
-            <div class="text-[11.5px] text-faint font-mono mb-1.5">你</div>
-            <div class="rounded-[10px] rounded-tr-[3px] px-3.5 py-2.5 bg-accent/[0.14] border border-accent/30 text-ink-strong">
-              <span class="font-mono text-[12.5px] whitespace-pre-wrap">{{ item.text }}</span>
-            </div>
-          </div>
-        </div>
+      <div
+        v-if="app.pendingApprovalId"
+        class="mx-9 mb-1.5 h-8 rounded-lg border border-accent/20 bg-accent/[0.05] flex items-center gap-2 px-3 text-[12px] text-muted"
+      >
+        <span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+        等待你确认上方操作后继续
+      </div>
 
-        <!-- AI：左侧，头像 + 列 -->
-        <div v-else class="flex gap-3 px-7 mb-5">
-          <div class="w-[30px] h-[30px] rounded-lg shrink-0 grid place-items-center text-[13px] font-semibold font-mono bg-accent/15 border border-accent/35 text-accent">AI</div>
-          <div class="flex flex-col min-w-0 max-w-[780px] flex-1">
-            <div class="text-[11.5px] text-faint font-mono mb-1.5">基础设施 Copilot</div>
-
-            <div v-if="item.kind === 'text'" class="rounded-[10px] rounded-tl-[3px] px-4 py-3 bg-surface border border-line">
-              <MarkdownText :source="item.text ?? ''" />
-            </div>
-            <p v-else-if="item.kind === 'thinking'" class="text-muted text-xs italic border-l-2 border-line pl-3 py-0.5 max-w-[760px]">
-              {{ item.text }}
-            </p>
-            <p v-else-if="item.kind === 'notice'" class="text-faint text-xs font-mono max-w-[760px]">· {{ item.text }}</p>
-            <div v-else-if="item.kind === 'error'" class="text-danger text-xs max-w-[760px] bg-red-500/10 border border-danger/30 rounded-lg px-3 py-2">
-              {{ item.text }}
-            </div>
-
-            <ToolCard v-else-if="item.kind === 'tool'" :item="item" />
-            <ApprovalCard v-else-if="item.kind === 'approval'" :item="item" />
-          </div>
-        </div>
-      </template>
-    </div>
-
-    <!-- 审批吸顶提示 -->
-    <div v-if="app.pendingApprovalId" class="mx-7 mb-1.5 h-8 rounded-[5px] bg-warn/10 border border-warn/40 flex items-center px-3 text-warn font-mono text-[11.5px]">
-      ⏸ 有一个写操作等待审批，引擎已暂停 · 10 分钟无操作将自动拒绝
-    </div>
-
-    <div class="px-7 pb-3.5">
-      <div class="rounded-xl border bg-surface px-3.5 py-3" :class="app.running ? 'border-line' : 'border-line-strong focus-within:border-accent/55 focus-within:shadow-[0_0_0_2px_rgba(94,200,248,.1)]'">
-        <textarea
-          v-model="draft"
-          rows="2"
-          class="w-full bg-transparent outline-none resize-none text-[13px] text-ink placeholder:text-faint"
-          :placeholder="app.running ? 'Agent 运行中，可随时中断…' : '输入任务，Enter 发送 / Shift+Enter 换行'"
-          @keydown="onKeydown"
-        />
-        <div class="flex items-center gap-2.5 mt-1.5">
-          <span class="font-mono text-[10.5px] text-faint">Enter 发送 · Shift+Enter 换行</span>
-          <template v-if="sessionTokens !== null">
-            <span class="font-mono text-[10.5px] text-faint">上下文 <b class="text-muted font-medium">{{ sessionTokens.toLocaleString() }}</b> tokens</span>
+      <div class="px-9 pb-3">
+        <div
+          class="rounded-xl border bg-surface px-3.5 py-3 shadow-sm"
+          :class="app.running ? 'border-line' : 'border-line-strong focus-within:border-accent/50'"
+        >
+          <textarea
+            v-model="draft"
+            rows="2"
+            class="w-full bg-transparent outline-none resize-none text-[13.5px] text-ink placeholder:text-faint"
+            :placeholder="app.running ? 'Agent 运行中，可随时中断…' : `在 ${projectName()} 里继续写代码…`"
+            @keydown="onKeydown"
+          />
+          <div class="flex items-center gap-2 mt-1.5">
+            <span class="text-[11px] text-faint px-2 py-0.5 rounded-md border border-line">/ 命令</span>
+            <span class="text-[11px] text-faint px-2 py-0.5 rounded-md border border-line">@ 文件</span>
+            <span class="font-mono text-[10.5px] text-faint" title="当前上下文估算（字符÷4）">
+              上下文 {{ app.contextTokens == null ? '—' : app.contextTokens.toLocaleString() }}
+            </span>
+            <span class="font-mono text-[10.5px] text-faint" title="会话累计输入 / 输出">
+              in/out {{ app.inputTokens.toLocaleString() }}/{{ app.outputTokens.toLocaleString() }}
+            </span>
             <button
               class="font-mono text-[10.5px] text-faint hover:text-accent disabled:opacity-40"
               :disabled="app.running || compacting"
-              title="裁剪旧工具输出并在超阈值时生成摘要，节省 token"
+              title="压缩上下文以节省 token"
               @click="compact"
             >{{ compacting ? '压缩中…' : '压缩' }}</button>
-            <span v-if="compactMsg" class="font-mono text-[10.5px] text-ok">{{ compactMsg }}</span>
-          </template>
-          <span class="flex-1" />
-          <button
-            v-if="app.running"
-            class="h-7 px-3.5 rounded-[5px] border border-danger/50 bg-red-500/10 text-danger font-mono text-[11.5px] inline-flex items-center gap-1.5 hover:bg-red-500/20"
-            @click="stopTurn"
-          >
-            <span class="w-[9px] h-[9px] bg-danger rounded-[1.5px]" />中断任务
-          </button>
-          <button
-            v-else
-            class="h-7 px-4 rounded-[5px] bg-accent/15 border border-accent/40 text-accent font-mono text-[11.5px] hover:bg-accent/25 disabled:opacity-40"
-            :disabled="!draft.trim()"
-            @click="submit"
-          >发送 ⏎</button>
+            <span
+              v-if="compactMsg"
+              class="font-mono text-[10.5px]"
+              :class="compactMsg.includes('失败') ? 'text-danger' : 'text-ok'"
+            >{{ compactMsg }}</span>
+            <span class="flex-1" />
+            <span class="font-mono text-[10.5px] text-faint">scope: project</span>
+            <button
+              v-if="app.running"
+              class="h-8 px-3.5 rounded-lg border border-danger/50 bg-danger/10 text-danger text-[12px] font-medium"
+              @click="stopTurn"
+            >中断</button>
+            <button
+              v-else
+              class="w-8 h-8 rounded-lg bg-accent text-white grid place-items-center text-sm font-bold disabled:opacity-40"
+              :disabled="!draft.trim()"
+              @click="submit"
+            >↑</button>
+          </div>
         </div>
       </div>
-    </div>
-  </main>
+    </main>
+
+    <CommandOutput ref="commandOut" />
+  </div>
 </template>

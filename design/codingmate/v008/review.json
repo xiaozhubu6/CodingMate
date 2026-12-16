@@ -1,0 +1,15 @@
+{
+  "schema": "open-vibecoding.design-review.v1",
+  "scene": "codingmate",
+  "version": "v008",
+  "options": [
+    {
+      "option": "option-01",
+      "label": "Eye-follow bot",
+      "file": "originals/option-01.png",
+      "sha256": "b0dbf92ad5ae385babb053f063df6a7a09ca142422ecf8c08cddc938391afcb1",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

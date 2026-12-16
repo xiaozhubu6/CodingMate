@@ -21,12 +21,16 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+packaging = ["pyinstaller>=6.3", "certifi"]
 
 [project.scripts]
 codingagent = "codingagent.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+codingagent = ["server/web/**/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
