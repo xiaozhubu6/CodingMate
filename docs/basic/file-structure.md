@@ -2,7 +2,7 @@
 
 ## 项目定位
 
-`codingagent` 是一个本地桌面 Coding Agent：单进程内运行 FastAPI 桥接服务与 Agent 引擎，通过 pywebview 原生窗口或浏览器提供界面。运行入口是 `codingagent` 控制台脚本（`src/codingagent/__main__.py`），核心代码全部位于 `src/codingagent/`，按「服务层 → 控制层 → 引擎/工具/安全/供应层」分层。
+CodingMate（包名 `codingagent`）是一个本地桌面 Coding Agent：单进程内运行 FastAPI 桥接服务与 Agent 引擎，通过 pywebview 原生窗口或浏览器提供界面。运行入口是 `codingagent` 控制台脚本（`src/codingagent/__main__.py`），核心代码全部位于 `src/codingagent/`，按「服务层 → 控制层 → 引擎/工具/安全/供应层」分层。前端源码在 `web/`。
 
 ## 核心目录
 
@@ -18,7 +18,7 @@ codingAgent/
 │   │   ├── native_window.py   # 外部站点的 pywebview 原生子窗口
 │   │   ├── browser_fetch.py   # 服务端网页抓取
 │   │   ├── dialogs.py         # 原生文件夹选择对话框
-│   │   └── web/               # 新前端静态产物目录（index.html 入口，重建中；缺失时 / 返回 404）
+│   │   └── web/               # 前端构建产物（index.html 入口；缺失时 / 返回 404）
 │   ├── app/                   # 应用服务层
 │   │   ├── controller.py      # AgentController：统筹引擎、会话、MCP、插件、Worker
 │   │   ├── settings.py        # Settings 持久化（~/.codingagent/config.json）
@@ -54,13 +54,16 @@ codingAgent/
 │   └── providers/             # 模型供应层
 │       ├── openai_compat.py   # 唯一 Provider：OpenAI 兼容流式/工具/重试退避
 │       ├── registry.py cache.py preflight.py
-├── tests/                     # pytest 测试（53 个文件，按 test_<模块> 对应源码，裸跑全绿）
+├── web/                       # Vue 3 前端源码，build 后写入 server/web/
+├── packaging/                 # macOS .app 打包规格与启动入口
+├── scripts/build_dmg.sh       # 一键生成 CodingMate.app 与 .dmg
+├── tests/                     # pytest 测试（55 个文件，按 test_<模块> 对应源码）
 ├── docs/basic/                # 本套基础文档
-├── PARITY.md                  # 与 claw-code 的能力等价清单（功能完备度事实来源）
+├── PARITY.md                  # 能力完备度清单
 └── pyproject.toml             # 依赖、console_scripts、pytest 配置
 ```
 
-前端现状：旧 Flet 包 `src/codingagent/ui/` 已删除，Web 前端从零重写、不继承历史实现，产物放入 `server/web/`（由 `_WEB_DIR` 指向，也可用 `create_app(..., static_dir=)` 覆盖），唯一硬约定是入口名为 `index.html`；目录缺失时 `api.py` 返回 404「前端未安装」，服务本身正常。后端静态路由不做任何文件名改写或页面注入，启动状态由前端经 `/api/state`、`/api/model` 拉取。
+前端产物放入 `server/web/`（由 `_WEB_DIR` 指向，也可用 `create_app(..., static_dir=)` 覆盖），唯一硬约定是入口名为 `index.html`；目录缺失时 `api.py` 返回 404「前端未安装」，服务本身正常。后端静态路由不做任何文件名改写或页面注入，启动状态由前端经 `/api/state`、`/api/model` 拉取。
 
 ## 文件组织规则
 

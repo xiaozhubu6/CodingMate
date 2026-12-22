@@ -39,3 +39,6 @@ secrets.json
 
 # 本机用户数据（勿入库）
 .codingagent/
+
+# 设计过程稿，不进入产品仓库
+design/

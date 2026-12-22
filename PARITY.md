@@ -1,7 +1,6 @@
-# Parity with claw-code
+# 能力完备度
 
-目标：**能力等价**，不是源码等价。claw-code 是 CLI，本项目是桌面客户端，
-所以命令行专属能力按“桌面端等价物”衡量，标 `—` 的项不适用。
+对照同类 CLI Coding Agent 的能力清单，按桌面客户端等价物衡量。标 `—` 的项不适用。
 
 图例：`✅` 等价 · `🟡` 部分 · `❌` 未做 · `—` 不适用
 
@@ -90,7 +89,7 @@ OpenAI / DashScope / xAI / Ollama / 任意网关统一走一个客户端。
 | `@path` 文件引用 | ✅ | 越界/二进制/超大文件有保护 |
 | 图片 / PDF 附件 | ✅ | 聊天附件 + provider 多模态块 |
 | 项目记忆 CLAUDE.md / CLAW.md / AGENTS.md | 🟡 | 向上找到 git root；无 scoped rules |
-| 斜杠命令 | 🟡 | 35 个 vs claw-code ~75 |
+| 斜杠命令 | 🟡 | 当前约 35 个，同类 CLI 通常更多 |
 | `/model` `/effort` `/permissions` `/config` | ✅ | |
 | Git diff / commit | ✅ | |
 | Git branch / pr / issue | 🟡 | 分支、PR 草稿、gh 创建、issue 列表；无合并/审阅流 |
@@ -125,7 +124,7 @@ OpenAI / DashScope / xAI / Ollama / 任意网关统一走一个客户端。
 | Redis | ✅ | redis-py；INFO、SCAN 键浏览、值预览、命令执行（FLUSH 需确认） |
 | ES | ✅ | httpx REST；集群健康、索引浏览、Query DSL 查询 |
 | Docker | ✅ | docker CLI；容器启停/日志/删除、镜像删除、可选 DOCKER_HOST |
-| 浏览器 | 🟡 | 地址栏 + 系统浏览器打开；内置渲染待 flet-webview |
+| 浏览器 | 🟡 | pywebview 原生子窗口可打开外部站点；Agent 操控页面走本机 Ego Lite / `ego-browser`，不内置 Chromium |
 
 ## 推进顺序
 
@@ -138,7 +137,7 @@ OpenAI / DashScope / xAI / Ollama / 任意网关统一走一个客户端。
 | P5 | MCP HTTP + 资源/提示、插件命令/hooks/工具、技能安装 | ✅ 后端完成 |
 | P6 | Worker / Team / cron、并行子代理 | ✅ 已完成 |
 | P7 | xAI/Kimi、成本统计、遥测 | ✅ 后端完成 |
-| P8 | 打包、自动更新、ACP | |
+| P8 | 打包、自动更新、ACP | 🟡 macOS `.app` / `.dmg` 已可构建；自动更新、Windows 包、ACP 未做 |
 | P9 | 运维面板（SSH/数据库/Redis/ES/Docker） | ✅ 已完成 |
 
 核心 agent 能力（引擎/工具/安全/模型/主界面）与运维面板已完成。
@@ -146,5 +145,5 @@ OpenAI / DashScope / xAI / Ollama / 任意网关统一走一个客户端。
 StructuredOutput、REPL、McpAuth；深度补齐了 Bash 六域校验、MCP 生命周期与
 sampling、LSP 补全/格式化/code action、OpenAI 兼容重试、插件安装卸载、
 会话共享导入、流停滞 nudge 与同模型重试。
-剩余集中在：打包与自动更新、浏览器内置渲染、MCP 通知生命周期与 OAuth 全流程、
-ACP/IDE 桥接、PowerShell/RemoteTrigger（平台相关）。
+剩余集中在：自动更新与 Windows 打包、MCP 通知生命周期与 OAuth 全流程、
+ACP/IDE 桥接、PowerShell/RemoteTrigger（平台相关）。Ego Lite 作为本机伴随浏览器，不打进 CodingMate 安装包。

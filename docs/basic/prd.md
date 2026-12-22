@@ -29,19 +29,19 @@
 
 明确不包含（截至当前分支）：
 
-- 打包发布与自动更新（.dmg/.exe）、ACP/IDE 桥接（PARITY P8 未建设）。
+- 自动更新、Windows `.exe`、应用公证与 ACP/IDE 桥接。
 - MCP OAuth 全流程与通知生命周期、会话健康检查、流中断断线续传。
 - PowerShell / RemoteTrigger（依赖 Windows 与远程运行时）、插件市场与更新检查。
-- 新 Web 前端尚在从零重写：旧 Flet UI 与 `server/web/` 旧资源已删除，不继承历史实现；本分支无可用界面，后端接口不受影响。
 
 ## 验收标准
 
-- `.venv/bin/python -m pytest` 全绿（53 个测试文件、380 个用例，裸跑无需排除项）。
+- `.venv/bin/python -m pytest` 全绿（55 个测试文件、417 个用例，裸跑无需排除项）。
 - `codingagent --check` 输出 doctor 诊断且退出码为 0；服务启动后所有 `/api/*` 无令牌返回 401，带令牌可访问。
 - 一轮真实对话可完成「发送 → SSE 收到 tool_start/tool_result → 高危工具触发审批 → 决策后继续 → turn_end/idle」完整链路。
 - 五类运维连接均可建立、只读查询成功；写操作在未授权时被拒绝，授权后执行并留下可审计结果。
 - 会话重启后可从 `~/.codingagent/projects/` 恢复，fork/rewind 产生独立新会话且不污染原会话。
-- 前端资源放回 `server/web/` 后，`/` 返回入口页并通过 SSE 驱动完整聊天流程。
+- `cd web && npm run build` 后，`/` 返回 CodingMate 入口页，并通过 SSE 驱动完整聊天流程。
+- `./scripts/build_dmg.sh` 可产出 `CodingMate.app` 与 macOS `.dmg`。
 
 ## 维护规则
 

@@ -1,4 +1,4 @@
-# 基础设施 Copilot · Web 前端
+# CodingMate · Web 前端
 
 Vue 3 + TypeScript + Vite + Tailwind CSS。构建产物是纯静态文件，直接输出到后端静态目录 `src/codingagent/server/web/`，由 FastAPI 同源托管，后端零改动。
 
@@ -26,24 +26,28 @@ src/
 ├── components/
 │   ├── TopBar.vue          # 项目名/模型/权限/SSE 状态
 │   ├── SessionSidebar.vue  # 会话列表、搜索、新建/fork/删除
-│   ├── ChatStream.vue      # 聊天流、输入区、贴底滚动、审批吸顶提示
+│   ├── ChatStream.vue      # 聊天流、输入区、上下文/用量、底部命令输出
 │   ├── MarkdownText.vue    # 模型输出 markdown 渲染（先转义防注入，再 marked 解析）
-│   ├── ToolCard.vue        # 工具调用卡（默认折叠，进行中自动展开）
-│   ├── ApprovalCard.vue    # 审批卡（10 分钟倒计时，once/session/always/deny）
-│   ├── SettingsModal.vue   # 设置弹窗（⌘, 打开，Esc 关闭，七 tab）
-│   ├── ModelProfilesPanel.vue # 多模型档案 CRUD + 激活 + 试连（独立网关/密钥）
-│   ├── ModelPanel.vue      # 当前模型参数/网关/key 配置与连通性测试
-│   ├── McpPanel.vue        # MCP 服务列表、stdio/http 增删、健康状态与重启
-│   ├── SkillsPanel.vue     # 技能列表、详情、本地目录安装与卸载
-│   ├── ConnectionsPanel.vue # 五类运维连接列表与增删改、已存连接试连
-│   ├── ConnectionForm.vue  # 连接表单（保存前试连，编辑时空密码保持原值）
+│   ├── ToolCard.vue        # 工具调用卡（默认折叠）
+│   ├── ApprovalCard.vue    # 审批卡（once/session/always/deny）
+│   ├── WorkPanel.vue       # 右侧 Diff / 文件树
+│   ├── CommandOutput.vue   # 底部命令输出，默认收起
+│   ├── SettingsModal.vue   # 设置弹窗
+│   ├── ModelProfilesPanel.vue # 多模型档案
+│   ├── ModelPanel.vue      # 当前模型参数/网关/key
+│   ├── McpPanel.vue        # MCP 服务列表与健康状态
+│   ├── SkillsPanel.vue     # 技能列表与安装
+│   ├── ConnectionsPanel.vue # 运维连接
+│   ├── ConnectionForm.vue  # 连接表单
 │   ├── PermissionsPanel.vue # 三档权限模式 + macOS 沙箱开关
 │   └── StatusBar.vue       # 运行态/SSE/token/沙箱
 ├── stores/
 │   ├── app.ts              # 聊天/会话/运行态，SSE 事件归并
+│   ├── projects.ts         # 多项目文件夹与会话列表
+│   ├── layout.ts           # 左右栏宽度、终端高度与收起状态
 │   ├── settings.ts         # 设置弹窗开关与当前 tab
 │   ├── connections.ts      # 连接配置与试连状态
-│   └── theme.ts            # 深/亮色主题（localStorage 持久化，data-theme 切换）
+│   └── theme.ts            # 深/亮色主题
 └── App.vue         # 启动引导、鉴权失败态、全局错误提示、快捷键
 ```
 

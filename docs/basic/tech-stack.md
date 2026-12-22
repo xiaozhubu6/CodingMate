@@ -32,8 +32,9 @@
 - 安装：`pip install -e .`（dev 额外依赖：`pip install -e ".[dev]"`，提供 pytest）。
 - 启动：`codingagent`（等价 `python -m codingagent`），参数见 [backend-structure.md](backend-structure.md) 的 CLI 接入面。
 - 环境自检：`codingagent --check`，输出 doctor 诊断文本后退出。
-- 测试：`.venv/bin/python -m pytest -q`（配置见 `pyproject.toml` 的 `[tool.pytest.ini_options]`，`pythonpath=src`、`testpaths=tests`；当前 53 个测试文件、380 个用例，裸跑即可全绿）。
-- 无独立构建/打包发布链：P8（.dmg/.exe 打包、自动更新）尚未建设，当前以可编辑安装 + 本地运行为准。
+- 测试：`.venv/bin/python -m pytest -q`（配置见 `pyproject.toml` 的 `[tool.pytest.ini_options]`，`pythonpath=src`、`testpaths=tests`；当前 55 个测试文件、417 个用例）。
+- 前端：`web/` 下 Vue 3 工程，`npm run build` 产物写入 `src/codingagent/server/web/`。
+- macOS 打包：`./scripts/build_dmg.sh` 生成 `dist/CodingMate.app` 与 `.dmg`。自动更新、Windows `.exe`、应用公证尚未做。
 
 ## 维护规则
 

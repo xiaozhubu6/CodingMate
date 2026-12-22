@@ -1,6 +1,6 @@
-# codingagent
+# CodingMate（codingagent）
 
-本地桌面 Coding Agent：单进程内运行 FastAPI 桥接服务与 Agent 引擎，通过 pywebview 原生窗口或浏览器提供界面。用户用自然语言描述任务，Agent 自主调用工具完成代码与运维工作，高危动作接受人工审批。所有数据保存在本机，模型请求走用户自配的 OpenAI 兼容网关。
+本地桌面 Coding Agent：单进程内运行 FastAPI 桥接服务与 Agent 引擎，通过 pywebview 原生窗口或浏览器提供界面。产品界面名为 CodingMate，命令行入口仍是 `codingagent`。用户用自然语言描述任务，Agent 自主调用工具完成代码与运维工作，高危动作接受人工审批。所有数据保存在本机，模型请求走用户自配的 OpenAI 兼容网关。
 
 ## 特性
 
@@ -118,4 +118,4 @@ engine / tools / security / providers / app.ops（分层，不感知 UI 形态�
 | `src/codingagent/providers/` | OpenAI 兼容 Provider、缓存、预检、重试 |
 | `tests/` | pytest 测试，按 `test_<模块>` 对应源码 |
 
-前端从零重写中，接口契约与前端约束见 [docs/basic/frontend-guidelines.md](docs/basic/frontend-guidelines.md)。
+前端源码在 `web/`，构建产物由后端同源托管。接口契约与前端约束见 [docs/basic/frontend-guidelines.md](docs/basic/frontend-guidelines.md)。
