@@ -290,9 +290,21 @@ export async function pickAndSwitchWorkspace(): Promise<void> {
 
 /** 切换到已记录的项目路径（侧栏一点切换）。 */
 export async function switchToWorkspace(path: string): Promise<void> {
-  if (!path || path === app.state?.workspace || app.running) return
+  if (!path || app.running) return
+  if (path === app.state?.workspace && app.state.workspace_selected !== false) return
   await api.switchWorkspace(path)
   await applyWorkspaceSwitch()
+}
+
+/** 关闭当前项目，回到选择页；不删除磁盘上的文件夹。 */
+export async function closeCurrentWorkspace(): Promise<void> {
+  if (app.running) return
+  await api.closeWorkspace()
+  const state = await api.state()
+  app.state = state
+  app.sessions = []
+  app.currentSessionId = ''
+  app.items = []
 }
 
 export async function selectSession(id: string): Promise<void> {

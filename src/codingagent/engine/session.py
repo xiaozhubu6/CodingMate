@@ -137,7 +137,11 @@ class SessionStore:
     """``~/.codingagent/projects/<workspace-hash>/sessions/<id>.jsonl``."""
 
     def __init__(self, root: Path | None = None):
-        self.root = root or (Path.home() / ".codingagent" / "projects")
+        if root is None:
+            from codingagent.app.paths import projects_dir
+
+            root = projects_dir()
+        self.root = root
 
     def project_dir(self, workspace: Path) -> Path:
         digest = hashlib.sha1(str(workspace.resolve()).encode()).hexdigest()[:12]

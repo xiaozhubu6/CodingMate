@@ -58,7 +58,9 @@ cd web && npm run build
 
 启动成功后终端会打印入口 URL（带一次性 `token=`）。`--ui web` 时用系统浏览器打开该地址；`--ui desktop` 时直接进原生窗口。
 
-首次使用在设置中填写 `base_url`、`model`、`api_key`（key 留空时回退 `OPENAI_API_KEY`），配置保存在 `~/.codingagent/config.json`（权限 0600）。
+未指定 `--workspace` 且尚未选定过项目时，界面会先要求选择项目文件夹，不会自动打开家目录。选定后会记住该项目。
+
+首次使用在设置中填写 `base_url`、`model`、`api_key`（key 留空时回退 `OPENAI_API_KEY`），配置保存在 `~/.codingagent/config.json`（权限 0600）。未配置密钥时会打开设置中的模型页。
 
 ## 打包（macOS .app / .dmg）
 

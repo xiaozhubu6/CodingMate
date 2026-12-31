@@ -8,10 +8,12 @@ const props = defineProps<{
   nodes: TreeNode[]
   basePath?: string
   depth?: number
+  activePath?: string
 }>()
 
 const emit = defineEmits<{
   changed: []
+  open: [path: string]
 }>()
 
 const depth = computed(() => props.depth ?? 0)
@@ -100,6 +102,7 @@ async function removePath(path: string) {
       <li v-for="node in nodes" :key="pathOf(node.n)">
         <div
           class="group flex items-center gap-0.5 h-7 pr-1 rounded-md hover:bg-surface-2"
+          :class="!isDir(node) && props.activePath === pathOf(node.n) ? 'bg-accent/10' : ''"
           :style="{ paddingLeft: `${6 + depth * 12}px` }"
           @contextmenu="openMenu($event, pathOf(node.n), isDir(node))"
         >
@@ -114,11 +117,10 @@ async function removePath(path: string) {
             class="min-w-0 flex-1 flex items-center gap-1.5 text-left truncate"
             :class="isDir(node) ? 'text-ink' : 'text-muted'"
             :title="pathOf(node.n)"
-            @click.stop="canExpand(node) ? toggle(pathOf(node.n)) : undefined"
-            @dblclick.stop="copyPath(pathOf(node.n))"
+            @click.stop="isDir(node) ? (canExpand(node) ? toggle(pathOf(node.n)) : undefined) : emit('open', pathOf(node.n))"
           >
             <span class="shrink-0 text-[11px] opacity-70">{{ isDir(node) ? '📁' : '·' }}</span>
-            <span class="truncate font-mono text-[11.5px]">{{ node.n }}</span>
+            <span class="truncate font-mono text-[11.5px]" :class="!isDir(node) && props.activePath === pathOf(node.n) ? 'text-ink-strong' : ''">{{ node.n }}</span>
             <span v-if="isDir(node) && HEAVY.has(node.n)" class="text-[9px] text-faint">略</span>
           </button>
 
@@ -142,7 +144,9 @@ async function removePath(path: string) {
           :nodes="node.c || []"
           :base-path="pathOf(node.n)"
           :depth="depth + 1"
+          :active-path="props.activePath"
           @changed="emit('changed')"
+          @open="emit('open', $event)"
         />
       </li>
     </ul>

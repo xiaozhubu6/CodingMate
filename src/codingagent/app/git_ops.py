@@ -95,6 +95,29 @@ def current_branch(workspace: Path) -> str:
     return _git(workspace, ["rev-parse", "--abbrev-ref", "HEAD"])
 
 
+def workspace_branch(workspace: Path) -> str:
+    """Branch name for UI badges; empty when the workspace is not a git repo."""
+    if not is_repository(workspace):
+        return ""
+    ok, out = _stdout(workspace, ["rev-parse", "--abbrev-ref", "HEAD"])
+    return out.strip() if ok else ""
+
+
+def prompt_section(workspace: Path) -> str:
+    """Short git snapshot injected into the system prompt."""
+    if not is_repository(workspace):
+        return ""
+    branch = workspace_branch(workspace) or "(unknown)"
+    status = git_status(workspace)
+    lines = [f"Git：当前分支 {branch}"]
+    if status and status != "(无输出)":
+        clipped = "\n".join(status.splitlines()[:40])
+        lines.append("工作区变更：\n" + clipped)
+    else:
+        lines.append("工作区变更：无")
+    return "\n".join(lines)
+
+
 def list_branches(workspace: Path) -> str:
     current = current_branch(workspace)
     branches = _git(workspace, ["branch", "--format=%(refname:short)"])

@@ -25,6 +25,7 @@ def test_env_override_redirects_every_path(monkeypatch, tmp_path) -> None:
     assert paths.telemetry_path() == custom / "telemetry" / "events.jsonl"
     assert paths.attachments_dir() == custom / "attachments"
     assert paths.webview_storage_dir() == custom / "webview-data"
+    assert paths.projects_dir() == custom / "projects"
 
 
 def test_blank_env_falls_back_to_home(monkeypatch) -> None:

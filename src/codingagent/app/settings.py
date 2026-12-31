@@ -47,6 +47,8 @@ class Settings:
     thinking: bool = True
     permission_mode: str = "workspace_write"
     workspace: str = str(Path.home())
+    # False：尚未由用户选定项目。测试里直接构造 Settings 时默认视为已选定。
+    workspace_selected: bool = True
     enabled_plugins: list[str] = field(default_factory=list)
     auto_compact_tokens: int = 150_000
     permission_rules: dict[str, str] = field(default_factory=dict)
@@ -66,12 +68,14 @@ class Settings:
         path = path or CONFIG_PATH
         if not path.exists():
             settings = cls()
+            settings.workspace_selected = False
             settings.config_path = str(path)
             return settings
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             settings = cls()
+            settings.workspace_selected = False
             settings.config_path = str(path)
             return settings
         known = {f.name for f in fields(cls)}
@@ -83,6 +87,9 @@ class Settings:
             if isinstance(item, dict) and {"id", "name", "model"} <= set(item)
         ]
         settings = cls(**filtered)
+        # 旧配置没有该字段时，视为用户已经在用某个工作区。
+        if "workspace_selected" not in data:
+            settings.workspace_selected = True
         settings.config_path = str(path)
         return settings
 

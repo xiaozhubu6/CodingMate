@@ -158,6 +158,8 @@ def test_statement_kind_splits_read_from_write() -> None:
     assert statement_kind("SELECT id INTO OUTFILE '/tmp/x' FROM t") == "write"
     assert statement_kind("SELECT * INTO backup FROM users") == "write"
     assert statement_kind("SELECT id INTO @x FROM t LIMIT 1") == "write"
+    assert statement_kind("SELECT load_file('/etc/passwd')") == "write"
+    assert statement_kind("SELECT pg_read_file('/etc/passwd')") == "write"
     assert statement_kind("SELECT 1 /*!50000 ; DROP TABLE users */") == "write"
     assert statement_kind("EXPLAIN ANALYZE DELETE FROM t") == "write"
     assert statement_kind("WITH d AS (DELETE FROM t RETURNING id) SELECT * FROM d") == "write"

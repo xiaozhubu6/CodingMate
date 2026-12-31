@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 
 from codingagent.app.git_ops import (
+    prompt_section,
+    workspace_branch,
     ahead_behind,
     create_branch,
     current_branch,
@@ -149,3 +151,13 @@ def test_status_payload_reports_ahead_behind(tmp_path: Path) -> None:
 
     run(work, "reset", "--hard", f"origin/{branch}")
     assert status_payload(work)["ahead"] == 0
+
+
+def test_workspace_branch_and_prompt_section(tmp_path: Path) -> None:
+    assert workspace_branch(tmp_path) == ""
+    assert prompt_section(tmp_path) == ""
+    repo = init_repo(tmp_path / "repo")
+    branch = workspace_branch(repo)
+    assert branch
+    section = prompt_section(repo)
+    assert f"当前分支 {branch}" in section

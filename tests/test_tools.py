@@ -61,3 +61,29 @@ def test_glob_and_grep(ctx: ToolContext) -> None:
 
     grepped = GrepTool().execute({"pattern": "needle"}, ctx)
     assert "src/one.py:1" in grepped.output
+
+
+def test_glob_star_py_is_not_recursive(ctx: ToolContext) -> None:
+    (ctx.workspace / "root.py").write_text("x=1\n", encoding="utf-8")
+    (ctx.workspace / "src").mkdir()
+    (ctx.workspace / "src" / "one.py").write_text("x=2\n", encoding="utf-8")
+    globbed = GlobTool().execute({"pattern": "*.py"}, ctx)
+    assert "root.py" in globbed.output
+    assert "src/one.py" not in globbed.output
+
+
+def test_glob_and_grep_skip_dependency_dirs(ctx: ToolContext) -> None:
+    (ctx.workspace / "src").mkdir()
+    (ctx.workspace / "src" / "one.py").write_text("needle = 1\n", encoding="utf-8")
+    junk = ctx.workspace / "node_modules" / "pkg"
+    junk.mkdir(parents=True)
+    (junk / "hidden.py").write_text("needle = 2\n", encoding="utf-8")
+
+    globbed = GlobTool().execute({"pattern": "**/*.py"}, ctx)
+    assert "src/one.py" in globbed.output
+    assert "hidden.py" not in globbed.output
+    assert "node_modules" not in globbed.output
+
+    grepped = GrepTool().execute({"pattern": "needle"}, ctx)
+    assert "src/one.py:1" in grepped.output
+    assert "hidden.py" not in grepped.output

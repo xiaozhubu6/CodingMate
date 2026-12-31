@@ -55,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.load(config_path)
     if args.workspace:
         settings.workspace = str(Path(args.workspace).expanduser().resolve())
+        settings.workspace_selected = True
         settings.save()
     if args.model:
         settings.model = args.model

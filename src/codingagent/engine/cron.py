@@ -96,5 +96,5 @@ class CronRegistry:
     def stop(self) -> None:
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=2)
+            self._thread.join(timeout=0.4)
             self._thread = None

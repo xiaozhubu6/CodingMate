@@ -55,7 +55,7 @@ body {
   color: var(--text);
   font-family: var(--sans);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   margin: 0;
 }
@@ -87,6 +87,14 @@ body {
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 1px solid rgb(var(--c-accent));
+  outline-offset: -1px;
 }
 
 /* ---------- 亮色主题（CodingMate 默认） ---------- */

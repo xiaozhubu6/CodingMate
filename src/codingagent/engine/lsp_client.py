@@ -310,17 +310,13 @@ class LspClient:
         if self.process is None:
             return
         try:
-            self.request("shutdown", {}, timeout=3)
-            self.notify("exit", {})
-        except (LspError, OSError):
-            pass
-        try:
             self.process.terminate()
-            self.process.wait(timeout=3)
+            self.process.wait(timeout=0.3)
         except (OSError, subprocess.TimeoutExpired):
             try:
                 self.process.kill()
-            except OSError:
+                self.process.wait(timeout=0.3)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
         self.process = None
 
@@ -370,6 +366,12 @@ class LspManager:
         return client
 
     def close(self) -> None:
-        for client in self.clients.values():
-            client.close()
+        clients = list(self.clients.values())
         self.clients.clear()
+        workers = [
+            threading.Thread(target=client.close, daemon=True) for client in clients
+        ]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=1.0)

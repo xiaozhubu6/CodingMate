@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -100,6 +102,42 @@ def test_restart_reconnects_server() -> None:
 def test_restart_unknown_server_is_error() -> None:
     manager = McpManager([])
     assert manager.restart("ghost")["status"] == "error"
+
+
+def _hang_ignoring_sigterm() -> subprocess.Popen[str]:
+    proc = subprocess.Popen(
+        ["/bin/sh", "-c", 'trap "" TERM; echo ready; sleep 30'],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None
+    assert proc.stdout.readline().strip() == "ready"
+    return proc
+
+
+def test_mcp_close_kills_hung_process_quickly() -> None:
+    server = McpServer(stdio_config("hung"))
+    server.process = _hang_ignoring_sigterm()
+    started = time.monotonic()
+    server.close()
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.0
+    assert server.process is None
+
+
+def test_mcp_manager_close_does_not_serialize_hung_waits() -> None:
+    manager = McpManager([stdio_config("a"), stdio_config("b")])
+    first = McpServer(stdio_config("a"))
+    second = McpServer(stdio_config("b"))
+    first.process = _hang_ignoring_sigterm()
+    second.process = _hang_ignoring_sigterm()
+    manager.servers = {"a": first, "b": second}
+    started = time.monotonic()
+    manager.close()
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.5
 
 
 def test_startup_is_degraded_per_server() -> None:

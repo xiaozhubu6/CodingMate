@@ -222,3 +222,51 @@ def test_unknown_tool_gets_an_error_result(tmp_path: Path) -> None:
     result = session.messages[2].blocks[0]
     assert result.is_error
     assert "未知工具" in result.content
+
+
+def test_checkpoint_runs_during_the_turn(tmp_path: Path) -> None:
+    provider = ScriptedProvider(
+        [
+            [
+                ToolUse(ToolCall(id="call-1", name="Echo", arguments={"x": "hi"})),
+                StopEvent("tool_use"),
+            ],
+            [TextDelta("done"), StopEvent("end_turn")],
+        ]
+    )
+    engine = make_engine(provider, [EchoTool()])
+    seen: list[int] = []
+    engine.on_checkpoint = lambda session: seen.append(len(session.messages))
+    session = Session.new(tmp_path)
+
+    engine.run_turn(session, "hello", sink=NullSink())
+
+    assert seen[0] == 1
+    assert 3 in seen
+    assert seen[-1] == len(session.messages)
+
+
+def test_max_iterations_closes_with_a_final_answer(tmp_path: Path) -> None:
+    provider = ScriptedProvider(
+        [
+            [
+                ToolUse(ToolCall(id="call-1", name="Echo", arguments={"x": "hi"})),
+                StopEvent("tool_use"),
+            ],
+            [TextDelta("根据已有结果收口"), StopEvent("end_turn")],
+        ]
+    )
+    engine = Engine(
+        provider,
+        ToolRegistry([EchoTool()]),
+        Policy(mode=FULL_ACCESS),
+        max_iterations=1,
+    )
+    session = Session.new(tmp_path)
+
+    summary = engine.run_turn(session, "go", sink=NullSink())
+
+    assert summary.stop_reason == "max_iterations"
+    assert session.messages[-1].role == "assistant"
+    assert "收口" in session.messages[-1].text()
+    assert all(block.type != "tool_use" for block in session.messages[-1].blocks)

@@ -146,15 +146,24 @@ class TaskRegistry:
             task.ended_at = time.time()
         try:
             task.process.terminate()
-            task.process.wait(timeout=3)
+            task.process.wait(timeout=0.3)
         except (OSError, subprocess.TimeoutExpired):
             try:
                 task.process.kill()
-            except OSError:
+                task.process.wait(timeout=0.3)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
         return True
 
     def stop_all(self) -> None:
-        for task in self.list():
-            if task.status == "running":
-                self.stop(task.id, reason="shutdown")
+        running = [task.id for task in self.list() if task.status == "running"]
+        workers = [
+            threading.Thread(
+                target=self.stop, args=(task_id,), kwargs={"reason": "shutdown"}, daemon=True
+            )
+            for task_id in running
+        ]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=1.0)

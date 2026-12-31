@@ -67,6 +67,13 @@ export const api = {
     request<{ ok: boolean; removed: number; current_id: string }>('/api/sessions/clear', { method: 'POST' }),
   workspacePick: () => request<{ path: string | null }>('/api/workspace/pick', { method: 'POST' }),
   filesTree: () => request<{ tree: unknown[] }>('/api/files/tree'),
+  filesContent: (path: string) =>
+    request<{ path: string; content: string }>(`/api/files/content?path=${encodeURIComponent(path)}`),
+  filesSave: (path: string, content: string) =>
+    request<{ ok: boolean; path: string }>(`/api/files/content?path=${encodeURIComponent(path)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ content }),
+    }),
   filesDelete: (path: string) =>
     request<{ ok: boolean }>('/api/files/delete', {
       method: 'POST',
@@ -77,6 +84,10 @@ export const api = {
     request<{ ok: boolean; workspace: string }>('/api/workspace', {
       method: 'POST',
       body: JSON.stringify({ path }),
+    }),
+  closeWorkspace: () =>
+    request<{ ok: boolean; workspace_selected: boolean }>('/api/workspace/close', {
+      method: 'POST',
     }),
   newSession: () => request<{ id: string }>('/api/sessions', { method: 'POST' }),
   loadSession: (id: string) => request<{ ok: boolean }>(`/api/sessions/${id}/load`, { method: 'POST' }),

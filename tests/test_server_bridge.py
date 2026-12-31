@@ -27,6 +27,7 @@ class StubSettings:
         self.base_url = ""
         self.applied: object = None
         self.active_profile_id = ""
+        self.workspace_selected = True
 
     # 与真实 Settings.resolved_model 一致：跟随 model 字段。
     @property
@@ -301,6 +302,28 @@ def test_token_required(client) -> None:
     assert c.get("/api/state", headers={"X-API-Token": "wrong"}).status_code == 401
     assert c.get("/api/state?token=secret-token").status_code == 200
     assert c.get("/api/state", headers={"X-API-Token": "secret-token"}).status_code == 200
+
+
+def test_unsubscribe_wakes_blocked_sse_wait(client) -> None:
+    _c, bridge = client
+    q = bridge.subscribe()
+    result: dict[str, object] = {}
+    done = threading.Event()
+
+    def waiter() -> None:
+        started = time.time()
+        try:
+            result["item"] = q.get(True, 15)
+        except queue.Empty:
+            result["empty"] = True
+        result["elapsed"] = time.time() - started
+        done.set()
+
+    threading.Thread(target=waiter, daemon=True).start()
+    time.sleep(0.05)
+    bridge.unsubscribe(q)
+    assert done.wait(1.0), "SSE 等待线程在断开后仍被卡住"
+    assert result.get("elapsed", 99) < 1.0
 
 
 def test_sse_connections_do_not_starve_normal_api(client) -> None:

@@ -6,6 +6,9 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   base: './',
+  test: {
+    setupFiles: ['./src/test-setup.ts'],
+  },
   build: {
     outDir: '../src/codingagent/server/web',
     emptyOutDir: true,

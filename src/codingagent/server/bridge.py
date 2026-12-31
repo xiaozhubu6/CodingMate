@@ -16,6 +16,9 @@ from typing import Any
 from codingagent.engine.events import ApprovalSink, EventSink
 from codingagent.models import ToolCall, Usage
 
+# 唤醒阻塞中的 SSE queue.get，避免退出时干等超时。
+SSE_CLOSED: dict[str, Any] = {"type": "_sse_closed"}
+
 
 class HttpEventSink(EventSink):
     def __init__(self, bridge: "ServerBridge") -> None:
@@ -105,6 +108,23 @@ class ServerBridge:
 
     def unsubscribe(self, q: queue.Queue[dict[str, Any]]) -> None:
         self.subscribers.discard(q)
+        self._wake(q)
+
+    def close_streams(self) -> None:
+        """叫醒所有 SSE 等待线程，供进程退出使用。"""
+        for q in tuple(self.subscribers):
+            self._wake(q)
+        self.subscribers.clear()
+
+    def _wake(self, q: queue.Queue[dict[str, Any]]) -> None:
+        try:
+            q.put_nowait(SSE_CLOSED)
+        except queue.Full:
+            try:
+                q.get_nowait()
+                q.put_nowait(SSE_CLOSED)
+            except (queue.Empty, queue.Full):
+                pass
 
     def broadcast(self, event: dict[str, Any]) -> None:
         event["ts"] = time.time()

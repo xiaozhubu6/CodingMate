@@ -46,8 +46,8 @@ from codingagent.tools.skill import SkillTool
 BASE_PROMPT = """你是运行在用户桌面上的编程助手，工作区是 {workspace}。
 
 工作要求：
-- 需要了解代码时先用 Read / Glob / Grep，不要凭空猜测。
-- 修改文件用 Write / Edit；执行命令用 Bash。
+- 需要了解代码时先用 Read / Glob / Grep / GitStatus，不要凭空猜测，也不要用 Bash 做同等检索。
+- 修改文件用 Write / Edit；执行命令用 Bash。改完后自己跑相关验证。
 - 多步任务用 TodoWrite 维护清单，避免遗漏。
 - 大范围探索可以交给 Agent 子代理，只取回结论。
 - 每次只做用户要求的事，不要顺手重构无关代码。
@@ -235,6 +235,7 @@ class AgentController:
             cache=PromptCache(enabled=self.settings.prompt_cache),
             fallbacks=self._compatible_fallbacks(),
         )
+        engine.on_checkpoint = self._checkpoint_session
         engine.state = self.state
         engine.state["skills"] = self.skills
         engine.state["mcp"] = self.mcp
@@ -335,6 +336,7 @@ class AgentController:
         self.policy.workspace = self.workspace
         self.memory = MemoryStore.for_workspace(self.workspace)
         self.settings.workspace = str(self.workspace)
+        self.settings.workspace_selected = True
         self.settings.save()
         self.policy.approvals.forget_all()
         self.registry = default_registry()
@@ -342,6 +344,11 @@ class AgentController:
         self._plugin_tool_names = []
         self._restore_workspace_session()
         self.engine = self._build_engine()
+
+    def close_workspace(self) -> None:
+        """放下当前项目，回到未选择状态；目录本身保留。"""
+        self.settings.workspace_selected = False
+        self.settings.save()
 
     def refresh_system_prompt(self) -> None:
         self.engine.system_prompt = self.build_system_prompt(self.skills)
@@ -538,8 +545,17 @@ class AgentController:
             "unchanged": after >= before and not trimmed and not summarized,
         }
 
+    def _checkpoint_session(self, session: Session) -> None:
+        if session.id == self.session.id and self._session_persisted:
+            self.store.save(session)
+
     def build_system_prompt(self, skills: dict[str, skill_store.Skill] | None = None) -> str:
         parts = [BASE_PROMPT.format(workspace=self.workspace)]
+        from codingagent.app import git_ops
+
+        git_section = git_ops.prompt_section(self.workspace)
+        if git_section:
+            parts.append(git_section)
         memory_section = memory.build_section(self.workspace)
         if memory_section:
             parts.append(memory_section)
@@ -808,6 +824,10 @@ class AgentController:
         cancel: threading.Event,
         attachments: list[Block] | None = None,
     ) -> TurnSummary:
+        if not self.settings.workspace_selected:
+            raise RuntimeError("请先选择项目文件夹")
+        if not self.settings.effective_api_key():
+            raise RuntimeError("请先配置模型")
         self.ensure_session()
         if not self.session.messages:
             self.session.title = text.strip()[:40] or "新会话"

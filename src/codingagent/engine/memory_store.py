@@ -54,7 +54,10 @@ class MemoryStore:
     @classmethod
     def for_workspace(cls, workspace: Path, base: Path | None = None) -> "MemoryStore":
         digest = hashlib.sha1(str(workspace.resolve()).encode()).hexdigest()[:12]
-        base = base or (Path.home() / ".codingagent" / "projects")
+        if base is None:
+            from codingagent.app.paths import projects_dir
+
+            base = projects_dir()
         return cls(base / digest / "memory")
 
     # -- paths -------------------------------------------------------------

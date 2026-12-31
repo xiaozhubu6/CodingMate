@@ -10,6 +10,7 @@ export interface ProjectFolder {
   path: string
   name: string
   expanded: boolean
+  open: boolean
 }
 
 function nameOf(path: string): string {
@@ -32,6 +33,7 @@ function load(): ProjectFolder[] {
         path: String(p.path),
         name: String(p.name || nameOf(p.path)),
         expanded: !!p.expanded,
+        open: p.open !== false,
       }))
   } catch {
     return []
@@ -56,6 +58,7 @@ export function ensureProject(path: string, opts?: { expand?: boolean }): void {
   const existing = projects.list.find((p) => p.path === path)
   if (existing) {
     existing.name = nameOf(path)
+    existing.open = true
     if (opts?.expand) existing.expanded = true
     persist()
     return
@@ -64,6 +67,7 @@ export function ensureProject(path: string, opts?: { expand?: boolean }): void {
     path,
     name: nameOf(path),
     expanded: opts?.expand ?? false,
+    open: true,
   })
   while (projects.list.length > MAX) projects.list.shift()
   persist()
@@ -90,10 +94,19 @@ export function setProjectExpanded(path: string, expanded: boolean): void {
   if (expanded) void refreshProjectSessions(path)
 }
 
-export function removeProject(path: string): void {
-  projects.list = projects.list.filter((p) => p.path !== path)
-  delete projects.sessionsByPath[path]
+export function listOpenProjects(): ProjectFolder[] {
+  return projects.list.filter((p) => p.open)
+}
+
+export function closeProject(path: string): void {
+  const item = projects.list.find((p) => p.path === path)
+  if (!item) return
+  item.open = false
   persist()
+}
+
+export function removeProject(path: string): void {
+  closeProject(path)
 }
 
 /** @deprecated */
@@ -114,15 +127,15 @@ export async function refreshProjectSessions(path: string): Promise<SessionMeta[
 
 export async function refreshAllExpandedSessions(): Promise<void> {
   await Promise.all(
-    projects.list.filter((p) => p.expanded).map((p) => refreshProjectSessions(p.path)),
+    projects.list.filter((p) => p.open && p.expanded).map((p) => refreshProjectSessions(p.path)),
   )
 }
 
 // 当前工作区变化：确保在列表中（不置顶），并刷新其会话缓存
 watch(
-  () => app.state?.workspace,
-  (ws) => {
-    if (!ws) return
+  () => [app.state?.workspace_selected, app.state?.workspace] as const,
+  ([selected, ws]) => {
+    if (!selected || !ws) return
     ensureProject(ws)
     void refreshProjectSessions(ws)
   },

@@ -266,11 +266,12 @@ class McpServer:
         try:
             self.process.stdin and self.process.stdin.close()
             self.process.terminate()
-            self.process.wait(timeout=5)
+            self.process.wait(timeout=0.3)
         except (OSError, subprocess.TimeoutExpired):
             try:
                 self.process.kill()
-            except OSError:
+                self.process.wait(timeout=0.3)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
         finally:
             self.process = None
@@ -551,6 +552,13 @@ class McpManager:
         return json.dumps(result, ensure_ascii=False, indent=2)
 
     def close(self) -> None:
-        for server in self.servers.values():
-            server.close()
+        servers = list(self.servers.values())
+        self.servers.clear()
+        workers = [
+            threading.Thread(target=server.close, daemon=True) for server in servers
+        ]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=1.0)
 

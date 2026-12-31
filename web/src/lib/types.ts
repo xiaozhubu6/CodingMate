@@ -2,12 +2,15 @@
 
 export interface StateInfo {
   workspace: string
+  workspace_selected?: boolean
+  branch?: string
   model: string
   permission_mode: string
   sandbox: boolean
   sandbox_available: boolean
   running: boolean
   session_id: string
+  key_configured?: boolean
   /** false：当前项目尚无落盘会话（仅占位） */
   has_session?: boolean
 }

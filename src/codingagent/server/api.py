@@ -28,9 +28,10 @@ from pydantic import BaseModel
 from codingagent.app import git_ops
 from codingagent.app.ops.store import DEFAULT_PORTS, KINDS
 from codingagent.app.paths import attachments_dir
+from codingagent.app.skip_dirs import SKIP_DIR_NAMES
 from codingagent.security import sandbox
 from codingagent.security.path_scope import PathEscape, resolve_in_workspace
-from codingagent.server.bridge import ServerBridge
+from codingagent.server.bridge import SSE_CLOSED, ServerBridge
 from codingagent.app.bundle import web_static_dir
 from codingagent.server.dialogs import pick_native_folder
 
@@ -39,6 +40,11 @@ _WEB_DIR = web_static_dir()
 # SSE 用专用 executor：阻塞的 queue.get 放这里，不占用事件循环默认 executor，
 # 也避免 uvloop 在解释器关闭时重建默认 executor 触发 RuntimeError。
 _SSE_EXECUTOR = ThreadPoolExecutor(max_workers=16, thread_name_prefix="sse")
+
+
+def shutdown_sse_executor() -> None:
+    """进程退出时放开 SSE 线程池，不再等待仍阻塞的 get。"""
+    _SSE_EXECUTOR.shutdown(wait=False, cancel_futures=True)
 
 
 class SendBody(BaseModel):
@@ -188,11 +194,7 @@ EFFORTS = ("low", "medium", "high")
 
 # Search stays shallow on purpose: the UI shows the first handful of hits,
 # and a bounded walk keeps a huge workspace from stalling the request.
-_SEARCH_SKIP_DIRS = {
-    ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env",
-    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-    "dist", "build", ".idea", ".vscode", "target", ".next", "coverage",
-}
+_SEARCH_SKIP_DIRS = set(SKIP_DIR_NAMES)
 _SEARCH_MAX_FILE_BYTES = 1_000_000
 _SEARCH_MAX_MATCHES = 40
 _SEARCH_LINE_CLIP = 200
@@ -277,7 +279,7 @@ def _workspace_tree(root: Path, prefix: str = "") -> list[dict[str, Any]]:
     nodes: list[dict[str, Any]] = []
     try:
         entries = sorted(
-            (p for p in root.iterdir() if p.name != ".git"),
+            (p for p in root.iterdir() if p.name not in SKIP_DIR_NAMES),
             key=lambda p: (p.is_file(), p.name.lower()),
         )
     except OSError:
@@ -318,6 +320,9 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
     auth = Depends(require_token)
 
     def ws() -> Path:
+        settings = getattr(bridge.controller, "settings", None)
+        if settings is not None and not bool(getattr(settings, "workspace_selected", True)):
+            raise HTTPException(status_code=409, detail="请先选择项目文件夹")
         return bridge.controller.workspace
 
     # -- meta --------------------------------------------------------------
@@ -325,15 +330,20 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
     @app.get("/api/state", dependencies=[auth])
     async def state() -> dict[str, Any]:
         c = bridge.controller
+        settings = c.settings
+        key_fn = getattr(settings, "effective_api_key", None)
         return {
             "workspace": str(c.workspace),
-            "model": c.settings.resolved_model,
-            "permission_mode": c.settings.permission_mode,
+            "workspace_selected": bool(getattr(settings, "workspace_selected", True)),
+            "branch": git_ops.workspace_branch(c.workspace),
+            "model": settings.resolved_model,
+            "permission_mode": settings.permission_mode,
             "sandbox": bool(c.state.get("sandbox")),
             "sandbox_available": sandbox.available(),
             "running": bridge.running,
             "session_id": c.session.id,
             "has_session": bool(getattr(c, "_session_persisted", True)),
+            "key_configured": bool(key_fn()) if callable(key_fn) else True,
         }
 
     @app.get("/api/files/tree", dependencies=[auth])
@@ -696,6 +706,13 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         text = body.text.strip()
         if not text:
             raise HTTPException(status_code=400, detail="空消息")
+        settings = getattr(bridge.controller, "settings", None)
+        if settings is not None:
+            if not bool(getattr(settings, "workspace_selected", True)):
+                raise HTTPException(status_code=409, detail="请先选择项目文件夹")
+            key_fn = getattr(settings, "effective_api_key", None)
+            if callable(key_fn) and not key_fn():
+                raise HTTPException(status_code=400, detail="请先配置模型")
         blocks: list[Any] = []
         prompt = text
         for attachment_id in body.attachments:
@@ -856,6 +873,8 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
                         event = await loop.run_in_executor(
                             _SSE_EXECUTOR, q.get, True, 15
                         )
+                        if event is SSE_CLOSED or event.get("type") == "_sse_closed":
+                            break
                         yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
                     except queue.Empty:
                         yield ": ping\n\n"
@@ -885,6 +904,16 @@ def create_app(bridge: ServerBridge, token: str, static_dir: Path | None = None)
         except (ValueError, OSError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True, "workspace": str(bridge.controller.workspace)}
+
+    @app.post("/api/workspace/close", dependencies=[auth])
+    async def close_workspace() -> dict[str, Any]:
+        if bridge.running:
+            raise HTTPException(status_code=409, detail="任务运行中，无法关闭项目")
+        closer = getattr(bridge.controller, "close_workspace", None)
+        if closer is None:
+            raise HTTPException(status_code=400, detail="当前无法关闭项目")
+        closer()
+        return {"ok": True, "workspace_selected": False}
 
     @app.post("/api/permission-mode", dependencies=[auth])
     async def permission_mode(body: DecideBody) -> dict[str, Any]:

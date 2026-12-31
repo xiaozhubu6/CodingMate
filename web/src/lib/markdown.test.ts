@@ -40,6 +40,12 @@ describe('markdown 渲染', () => {
     expect(html).not.toMatch(/href=["']javascript:/i)
   })
 
+  it('编码或夹杂空白的危险链接也会被中和', () => {
+    expect(sanitizeRenderedHtml('<a href="javascript&colon;alert(1)">x</a>')).toContain('href="#"')
+    expect(sanitizeRenderedHtml('<a href="java script:alert(1)">x</a>')).toContain('href="#"')
+    expect(sanitizeRenderedHtml('<a href="%6Aavascript:alert(1)">x</a>')).toContain('href="#"')
+  })
+
   it('正常 https 链接保留', () => {
     const html = renderMarkdown('[文档](https://example.com/a)')
     expect(html).toContain('href="https://example.com/a"')

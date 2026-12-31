@@ -2,19 +2,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { app } from '../stores/app'
 import { api } from '../lib/api'
-import FileTree, { type TreeNode } from './FileTree.vue'
-import { layout, toggleWorkCollapsed } from '../stores/layout'
-
-type Tab = 'diff' | 'files'
 type LineKind = 'add' | 'del' | 'ctx' | 'hunk'
 type DiffLine = { kind: LineKind; text: string; no: string }
 type DiffFile = { path: string; additions: number; deletions: number; lines: DiffLine[] }
 
-const tab = ref<Tab>('diff')
 const gitDiff = ref('')
-const tree = ref<TreeNode[]>([])
-const treeError = ref('')
-const loading = ref(false)
 const openPath = ref('')
 
 const latestEdit = computed(() => {
@@ -172,17 +164,6 @@ const totalStats = computed(() => {
   return { additions, deletions, files: parsedFiles.value.length }
 })
 
-function countTreeFiles(nodes: TreeNode[]): number {
-  let n = 0
-  for (const node of nodes) {
-    if (node.c?.length) n += countTreeFiles(node.c)
-    else n += 1
-  }
-  return n
-}
-
-const treeFileCount = computed(() => countTreeFiles(tree.value))
-
 watch(parsedFiles, (files) => {
   if (!files.length) {
     openPath.value = ''
@@ -202,96 +183,34 @@ async function refreshDiff() {
   }
 }
 
-async function refreshTree() {
-  loading.value = true
-  treeError.value = ''
-  try {
-    const data = await api.filesTree()
-    tree.value = (data.tree as TreeNode[]) ?? []
-  } catch (err) {
-    treeError.value = err instanceof Error ? err.message : '无法加载文件树'
-    tree.value = []
-  } finally {
-    loading.value = false
-  }
-}
-
-watch(tab, (t) => {
-  if (t === 'diff') void refreshDiff()
-  if (t === 'files') void refreshTree()
-})
-
 watch(
   () => [app.currentSessionId, app.running, app.state?.workspace, app.sseConnected],
   () => {
-    if (tab.value === 'diff') void refreshDiff()
+    void refreshDiff()
   },
 )
 
 onMounted(() => {
   void refreshDiff()
-  void refreshTree()
 })
 </script>
 
 <template>
-  <aside
-    v-if="layout.workCollapsed"
-    class="w-9 shrink-0 border-l border-line bg-surface flex flex-col items-center py-2 gap-2 min-h-0"
-  >
-    <button
-      class="w-7 h-7 rounded-md border border-line text-faint hover:text-ink hover:border-accent/40 grid place-items-center text-[11px]"
-      title="展开工作区"
-      @click="toggleWorkCollapsed"
-    >◂</button>
-    <button
-      class="writing-vertical text-[11px] tracking-wide"
-      :class="tab === 'diff' ? 'text-accent font-medium' : 'text-faint hover:text-ink'"
-      @click="tab = 'diff'; toggleWorkCollapsed()"
-    >Diff{{ totalStats.files ? ` · ${totalStats.files}` : '' }}</button>
-    <button
-      class="writing-vertical text-[11px] tracking-wide"
-      :class="tab === 'files' ? 'text-accent font-medium' : 'text-faint hover:text-ink'"
-      @click="tab = 'files'; toggleWorkCollapsed()"
-    >Files{{ treeFileCount ? ` · ${treeFileCount}` : '' }}</button>
-  </aside>
-
-  <aside
-    v-else
-    class="shrink-0 border-l border-line bg-surface flex flex-col min-h-0 min-w-0 overflow-hidden"
-    :style="{ width: `${layout.workWidth}px` }"
-  >
-    <div class="h-10 flex items-end gap-0 px-3 border-b border-line">
-      <button
-        class="px-3 pb-2.5 text-xs font-medium border-b-[1.5px] -mb-px"
-        :class="tab === 'diff' ? 'text-ink-strong border-accent' : 'text-faint border-transparent'"
-        @click="tab = 'diff'"
-      >Diff</button>
-      <button
-        class="px-3 pb-2.5 text-xs font-medium border-b-[1.5px] -mb-px"
-        :class="tab === 'files' ? 'text-ink-strong border-accent' : 'text-faint border-transparent'"
-        @click="tab = 'files'"
-      >Files</button>
-      <div class="ml-auto flex items-center gap-1.5 pb-1.5">
-        <span v-if="tab === 'diff' && totalStats.files" class="text-[10px] text-faint tabular-nums">
-          <span>{{ totalStats.files }} 文件</span>
-          <span class="mx-1 text-line-strong">·</span>
-          <span class="text-ok">+{{ totalStats.additions }}</span>
-          <span class="mx-1 text-line-strong">·</span>
-          <span class="text-danger">−{{ totalStats.deletions }}</span>
-        </span>
-        <span v-else-if="tab === 'files' && treeFileCount" class="text-[10px] text-faint tabular-nums">
-          {{ treeFileCount }} 文件
-        </span>
-        <button
-          class="h-[22px] px-2 rounded-md border border-line text-[11px] text-faint hover:text-ink"
-          title="收起工作区"
-          @click="toggleWorkCollapsed"
-        >收起 ▸</button>
-      </div>
+  <aside class="w-full h-full bg-surface flex flex-col min-h-0 min-w-0 overflow-hidden border-r border-line">
+    <div class="h-9 flex items-center gap-2 px-3 border-b border-line">
+      <span class="text-[11px] font-semibold tracking-wide text-muted uppercase">更改</span>
+      <span class="flex-1" />
+      <span v-if="totalStats.files" class="text-[10px] text-faint tabular-nums">
+        <span>{{ totalStats.files }} 文件</span>
+        <span class="mx-1 text-line-strong">·</span>
+        <span class="text-ok">+{{ totalStats.additions }}</span>
+        <span class="mx-1 text-line-strong">·</span>
+        <span class="text-danger">−{{ totalStats.deletions }}</span>
+      </span>
+      <button class="text-[11px] text-faint hover:text-accent" @click="refreshDiff">刷新</button>
     </div>
 
-    <div v-if="tab === 'diff'" class="flex-1 min-h-0 flex flex-col">
+    <div class="flex-1 min-h-0 flex flex-col">
       <template v-if="parsedFiles.length && activeFile">
         <div class="shrink-0 max-h-40 overflow-auto border-b border-line">
           <button
@@ -332,29 +251,7 @@ onMounted(() => {
           </div>
         </div>
       </template>
-      <p v-else class="text-faint text-xs pt-8 px-4 text-center leading-relaxed">暂无 diff<br /><span class="text-[11px]">Agent 编辑文件后会显示在这里</span></p>
-    </div>
-
-    <div v-else class="flex-1 min-h-0 flex flex-col">
-      <div class="shrink-0 px-3 py-2 border-b border-line flex items-center gap-2">
-        <p class="text-[10.5px] text-faint flex-1">展开文件夹 · 悬停复制/删除 · 右键菜单</p>
-        <button class="text-[10.5px] text-faint hover:text-accent" :disabled="loading" @click="refreshTree">刷新</button>
-      </div>
-      <div class="flex-1 overflow-auto px-1.5 py-2">
-        <p v-if="loading" class="text-faint text-xs px-2">加载中…</p>
-        <p v-else-if="treeError" class="text-danger text-xs px-2">{{ treeError }}</p>
-        <FileTree v-else-if="tree.length" :nodes="tree" @changed="refreshTree" />
-        <p v-else class="text-faint text-xs text-center pt-6">空工作区</p>
-      </div>
+      <p v-else class="text-faint text-xs pt-8 px-4 text-center leading-relaxed">暂无更改<br /><span class="text-[11px]">Agent 编辑文件后会显示在这里</span></p>
     </div>
   </aside>
 </template>
-
-<style scoped>
-.writing-vertical {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  letter-spacing: 0.08em;
-  padding: 6px 0;
-}
-</style>

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
+from codingagent.app.skip_dirs import SKIP_DIR_NAMES, is_skipped_path
 from codingagent.security.path_scope import PathEscape, display_path, resolve_in_workspace
 from codingagent.tools.base import (
     BaseTool,
@@ -21,6 +23,43 @@ from codingagent.tools.diff import unified_diff
 
 MAX_READ_CHARS = 400_000
 MAX_MATCHES = 200
+
+
+def _iter_workspace_files(base: Path):
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [name for name in dirnames if name not in SKIP_DIR_NAMES]
+        for filename in filenames:
+            yield Path(dirpath) / filename
+
+
+def _compile_glob(pattern: str) -> re.Pattern[str]:
+    pattern = pattern.replace("\\", "/")
+    parts = ["^"]
+    index = 0
+    while index < len(pattern):
+        if pattern.startswith("**/", index):
+            parts.append("(?:.*/)?")
+            index += 3
+        elif pattern.startswith("**", index):
+            parts.append(".*")
+            index += 2
+        elif pattern[index] == "*":
+            parts.append("[^/]*")
+            index += 1
+        elif pattern[index] == "?":
+            parts.append("[^/]")
+            index += 1
+        else:
+            parts.append(re.escape(pattern[index]))
+            index += 1
+    parts.append("$")
+    return re.compile("".join(parts))
+
+
+def _glob_match(base: Path, path: Path, pattern: str, compiled: re.Pattern[str] | None = None) -> bool:
+    rel = path.relative_to(base).as_posix()
+    regex = compiled or _compile_glob(pattern)
+    return bool(regex.match(rel))
 
 
 def _resolve(ctx: ToolContext, raw: str) -> Path:
@@ -168,8 +207,13 @@ class GlobTool(BaseTool):
             return ToolResult(f"不是目录：{args.get('path')}", is_error=True)
         pattern = str(args["pattern"])
         try:
-            matches = [p for p in base.glob(pattern) if p.is_file()]
-        except (ValueError, OSError) as exc:
+            compiled = _compile_glob(pattern)
+            matches = [
+                path
+                for path in _iter_workspace_files(base)
+                if _glob_match(base, path, pattern, compiled)
+            ]
+        except (ValueError, OSError, re.error) as exc:
             return ToolResult(f"glob 模式无效：{exc}", is_error=True)
         matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
         total = len(matches)
@@ -209,12 +253,18 @@ class GrepTool(BaseTool):
             return self._via_ripgrep(base, pattern, args, ctx)
 
         results: list[str] = []
-        for path in sorted(base.rglob("*")):
+        files = [base] if base.is_file() else sorted(_iter_workspace_files(base))
+        glob_filter = str(args["glob"]) if args.get("glob") else ""
+        compiled_glob = _compile_glob(glob_filter) if glob_filter else None
+        glob_base = base if base.is_dir() else base.parent
+        for path in files:
             if ctx.stopped() or len(results) >= MAX_MATCHES:
                 break
             if not path.is_file():
                 continue
-            if any(part in {".git", "node_modules", ".venv", "__pycache__"} for part in path.parts):
+            if is_skipped_path(path, glob_base):
+                continue
+            if compiled_glob is not None and not _glob_match(glob_base, path, glob_filter, compiled_glob):
                 continue
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
@@ -235,6 +285,10 @@ class GrepTool(BaseTool):
             command.append("--ignore-case")
         if args.get("glob"):
             command.extend(["--glob", str(args["glob"])])
+        for name in sorted(SKIP_DIR_NAMES):
+            command.extend(
+                ["--glob", f"!{name}", "--glob", f"!{name}/**", "--glob", f"!**/{name}/**"]
+            )
         command.extend(["--", pattern, str(base)])
         try:
             proc = subprocess.run(

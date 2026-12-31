@@ -148,7 +148,7 @@ defineExpose({
       @reset="resetLayout('commandHeight')"
     />
 
-    <div class="h-8 shrink-0 min-w-0 flex items-center gap-2 px-3 border-b border-line bg-surface overflow-hidden">
+    <div class="h-8 shrink-0 min-w-0 flex items-center gap-2 px-2.5 border-b border-line bg-surface overflow-hidden">
       <span class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-muted shrink-0">
         <i
           class="w-1.5 h-1.5 rounded-full"
@@ -176,7 +176,7 @@ defineExpose({
       <span v-if="command" class="min-w-0 flex-1 font-mono text-[11px] text-faint truncate" :title="command">
         <b class="text-accent font-medium">$</b> {{ command }}
       </span>
-      <span v-else class="flex-1 font-mono text-[11px] text-faint">Bash / 远程命令输出会出现在这里</span>
+      <span v-else class="flex-1 min-w-0 truncate font-mono text-[11px] text-faint">命令输出会出现在这里</span>
 
       <span v-if="runs.length" class="font-mono text-[10px] text-faint shrink-0">{{ runs.length }} 条</span>
 
@@ -187,8 +187,8 @@ defineExpose({
           @click="copyOutput"
         >{{ copied ? '已复制' : '复制' }}</button>
         <button
-          class="h-[22px] px-2 rounded-md border border-line text-[11px] text-faint hover:text-ink disabled:opacity-40"
-          :disabled="!pinnedId && !active"
+          v-if="pinnedId"
+          class="h-[22px] px-2 rounded-md border border-line text-[11px] text-faint hover:text-ink"
           @click="clearView"
         >取消固定</button>
         <button

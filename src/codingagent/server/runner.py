@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -39,10 +40,17 @@ def start(settings: Settings) -> tuple[Any, ServerBridge, Any, str, str]:
     port = _free_port()
     bridge = ServerBridge(controller)
     app = create_app(bridge, token)
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    config = uvicorn.Config(
+        app,
+        host="127.0.0.1",
+        port=port,
+        log_level="warning",
+        timeout_graceful_shutdown=1,
+    )
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
+    server._serve_thread = thread  # type: ignore[attr-defined]
     # Wait for the socket (bounded; fail loudly instead of opening a dead URL).
     for _ in range(100):
         if server.started:
@@ -82,7 +90,7 @@ def _open_window(url: str) -> bool:
 
 def run(settings: Settings, mode: str = "browser") -> None:
     """Blocking entry used by the CLI. mode: browser | window."""
-    controller, _bridge, server, base_url, token = start(settings)
+    controller, bridge, server, base_url, token = start(settings)
     url = f"{base_url}/?token={token}"
     try:
         if mode == "window" and _open_window(url):
@@ -93,5 +101,25 @@ def run(settings: Settings, mode: str = "browser") -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        server.should_exit = True
-        controller.shutdown()
+        _shutdown_runtime(controller, bridge, server)
+
+
+def _shutdown_runtime(controller: Any, bridge: ServerBridge, server: Any) -> None:
+    from codingagent.server.api import shutdown_sse_executor
+
+    started = time.monotonic()
+    try:
+        bridge.close_streams()
+    except Exception:  # noqa: BLE001 - 退出清理继续往下走
+        pass
+    server.should_exit = True
+    if hasattr(server, "force_exit"):
+        server.force_exit = True
+    serve_thread = getattr(server, "_serve_thread", None)
+    if serve_thread is not None:
+        serve_thread.join(timeout=1.0)
+    controller.shutdown()
+    shutdown_sse_executor()
+    elapsed = time.monotonic() - started
+    if elapsed >= 1.0:
+        print(f"CodingMate 退出清理用时 {elapsed:.1f}s", file=sys.stderr, flush=True)

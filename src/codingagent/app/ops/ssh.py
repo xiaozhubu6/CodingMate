@@ -112,6 +112,19 @@ def _git_mutates(rest: list[str]) -> bool:
     return False
 
 
+def _git_branch_or_tag_read(rest: list[str]) -> bool:
+    """``git branch`` / ``git tag``：只允许列出；带分支名/标签名即创建，算写。"""
+    if _git_mutates(rest):
+        return False
+    listing = any(
+        token in {"-l", "--list"} or token.startswith("--list=") for token in rest
+    )
+    positionals = [token for token in rest if not _is_option(token)]
+    if listing:
+        return True
+    return not positionals
+
+
 def _docker_or_git_read(head: str, rest: list[str]) -> bool:
     nested = NESTED_READ[head]
     plain = READ_SUBCOMMANDS[head]
@@ -124,6 +137,8 @@ def _docker_or_git_read(head: str, rest: list[str]) -> bool:
         allowed = nested[sub]
         if allowed:
             return len(rest) >= 2 and rest[1] in allowed
+        if sub in {"branch", "tag"}:
+            return _git_branch_or_tag_read(rest[1:])
         return not _git_mutates(rest[1:])
     return sub in plain
 

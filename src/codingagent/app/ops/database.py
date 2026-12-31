@@ -25,6 +25,12 @@ READ_SHAPE_WRITES = (
 )
 # `WITH … INSERT/UPDATE/DELETE`（Postgres）与 `EXPLAIN ANALYZE DELETE`（MySQL）会真的执行。
 EMBEDDED_MUTATION = re.compile(r"\b(?:insert|update|delete|merge)\b", re.IGNORECASE)
+# 表面上是 SELECT，实际读写数据库主机上的文件。
+SERVER_FILE_ACCESS = re.compile(
+    r"\b(?:load_file|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|"
+    r"lo_import|lo_export|lo_unlink|pg_file_write|pg_file_rename|pg_file_unlink)\s*\(",
+    re.IGNORECASE,
+)
 # MySQL 版本条件注释会在服务端展开，分类前剥普通注释会漏掉。
 MYSQL_CONDITIONAL_COMMENT = re.compile(r"/\*!")
 LINE_COMMENT = re.compile(r"--[^\n]*")
@@ -58,6 +64,8 @@ def statement_kind(sql: str) -> str:
     if head not in READ_STATEMENTS:
         return "write"
     if head in ("with", "explain") and EMBEDDED_MUTATION.search(body):
+        return "write"
+    if SERVER_FILE_ACCESS.search(body):
         return "write"
     return "write" if any(p.search(body) for p in READ_SHAPE_WRITES) else "read"
 

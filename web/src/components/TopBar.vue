@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { app } from '../stores/app'
 import { openSettings } from '../stores/settings'
 import { openPalette } from '../stores/palette'
 import { themeUi, toggleTheme } from '../stores/theme'
 import { api, ApiError } from '../lib/api'
+import { needsModelSetup } from '../lib/modelSetup'
+import { showModelGuide } from '../stores/modelGuide'
 import MateBot from './MateBot.vue'
 
 const projectName = computed(() => app.state?.workspace.split('/').filter(Boolean).pop() ?? '—')
+const branch = computed(() => app.state?.branch ?? '')
 
 const modes = [
   { value: 'read_only', label: 'Ask', desc: '只读，不写文件、不跑命令' },
@@ -43,6 +46,22 @@ function onDocClick(e: MouseEvent) {
   if (!el?.closest('[data-mode-menu]')) modeOpen.value = false
 }
 
+async function refreshBranch() {
+  try {
+    const state = await api.state()
+    if (app.state) app.state.branch = state.branch ?? ''
+  } catch {
+    /* 分支刷新失败时保留已有显示 */
+  }
+}
+
+watch(
+  () => app.running,
+  (running, wasRunning) => {
+    if (wasRunning && !running) void refreshBranch()
+  },
+)
+
 onMounted(async () => {
   document.addEventListener('click', onDocClick)
   try {
@@ -58,14 +77,14 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
 </script>
 
 <template>
-  <header class="h-12 shrink-0 flex items-center gap-3 px-4 bg-surface border-b border-line text-xs">
+  <header class="h-10 shrink-0 flex items-center gap-2.5 px-3 bg-surface border-b border-line text-xs">
     <div class="flex items-center gap-2 font-semibold text-[13.5px] text-ink-strong tracking-tight">
       <MateBot size="sm" />
       <span>CodingMate</span>
     </div>
-    <span class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-line bg-surface-2 text-muted">
-      <b class="text-ink font-medium">{{ projectName }}</b>
-      <span class="text-faint">· main</span>
+    <span class="inline-flex items-center gap-1.5 h-[26px] max-w-[280px] px-2.5 rounded-md border border-line bg-surface-2 text-muted">
+      <b class="text-ink font-medium truncate">{{ projectName }}</b>
+      <span v-if="branch" class="text-faint truncate" :title="branch">· {{ branch }}</span>
     </span>
 
     <div class="relative" data-mode-menu>
@@ -108,9 +127,16 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
       <p v-if="modeError" class="absolute left-0 top-8 z-30 text-[11px] text-danger whitespace-nowrap">{{ modeError }}</p>
     </div>
 
-    <span class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-line bg-surface-2 text-muted">
-      {{ app.model?.resolved_model ?? '—' }}
-    </span>
+    <button
+      class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border text-muted"
+      :class="needsModelSetup(app.model)
+        ? 'border-accent/40 bg-accent/10 text-accent'
+        : 'border-line bg-surface-2 hover:text-ink'"
+      :title="needsModelSetup(app.model) ? '配置模型' : '当前模型'"
+      @click="needsModelSetup(app.model) ? showModelGuide() : openSettings('models')"
+    >
+      {{ needsModelSetup(app.model) ? '未配置模型' : (app.model?.resolved_model ?? '—') }}
+    </button>
     <span class="flex-1" />
     <span class="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md border border-line bg-surface-2 text-muted">
       <i class="w-1.5 h-1.5 rounded-full bg-ok" />

@@ -20,6 +20,10 @@ def config_path() -> Path:
     return config_dir() / "config.json"
 
 
+def projects_dir() -> Path:
+    return config_dir() / "projects"
+
+
 def mcp_config_path() -> Path:
     return config_dir() / "mcp.json"
 

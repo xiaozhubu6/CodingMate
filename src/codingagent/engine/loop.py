@@ -85,6 +85,7 @@ class Engine:
         fallbacks: list[str] | None = None,
         state: dict[str, Any] | None = None,
         stall_timeout: float = 45.0,
+        on_checkpoint: Callable[[Session], None] | None = None,
     ):
         self.provider = provider
         self.registry = registry
@@ -104,6 +105,7 @@ class Engine:
         self._allow_subagents = True
         self.stall_timeout = stall_timeout
         self.same_model_retries = 2
+        self.on_checkpoint = on_checkpoint
 
     def _session_state(self, session_id: str) -> dict[str, Any]:
         local = self._session_states.get(session_id)
@@ -156,6 +158,7 @@ class Engine:
                 blocks=[Block.text_block(user_input), *(attachments or [])],
             )
         )
+        self._checkpoint(session)
 
         for iteration in range(1, self.max_iterations + 1):
             summary.iterations = iteration
@@ -234,6 +237,7 @@ class Engine:
 
             session.messages.append(Message(role="assistant", blocks=blocks))
             summary.stop_reason = stop_reason
+            self._checkpoint(session)
 
             if not calls:
                 break
@@ -242,6 +246,7 @@ class Engine:
             results = self._run_tools(calls, ctx, sink, approvals)
             # One user message carries every tool_result for this turn.
             session.messages.append(Message.tool_results(results))
+            self._checkpoint(session)
 
             if cancel.is_set():
                 summary.interrupted = True
@@ -250,9 +255,93 @@ class Engine:
             if self._auto_compact(session, sink, model, max_tokens, thinking, effort):
                 summary.compacted = True
 
+        if self._hit_iteration_limit(summary, session, cancel):
+            self._close_iteration_limit(
+                session,
+                sink=sink,
+                cancel=cancel,
+                model=model,
+                max_tokens=max_tokens,
+                thinking=thinking,
+                effort=effort,
+                summary=summary,
+            )
+
         self.hooks.stop(summary)
         sink.turn_end(summary)
         return summary
+
+    def _checkpoint(self, session: Session) -> None:
+        if self.on_checkpoint is not None:
+            self.on_checkpoint(session)
+
+    def _hit_iteration_limit(
+        self, summary: TurnSummary, session: Session, cancel: threading.Event
+    ) -> bool:
+        if cancel.is_set() or summary.interrupted:
+            return False
+        if summary.stop_reason in {"error", "context_limit", "hook_denied"}:
+            return False
+        if summary.iterations < self.max_iterations:
+            return False
+        return bool(session.messages) and session.messages[-1].role == "user"
+
+    def _close_iteration_limit(
+        self,
+        session: Session,
+        *,
+        sink: EventSink,
+        cancel: threading.Event,
+        model: str,
+        max_tokens: int,
+        thinking: bool,
+        effort: str | None,
+        summary: TurnSummary,
+    ) -> None:
+        sink.notice("已达到本轮步数上限，正在根据已有结果收口")
+        session.messages.append(
+            Message(
+                role="user",
+                blocks=[
+                    Block.text_block(
+                        "本轮工具步数已用尽。请根据目前结果直接回答用户："
+                        "已经完成什么、还有什么没验证。不要再调用工具。"
+                    )
+                ],
+            )
+        )
+        self._checkpoint(session)
+        request = ModelRequest(
+            model=model,
+            system=(
+                self.system_prompt_fn()
+                if self.system_prompt_fn is not None
+                else self.system_prompt
+            ),
+            messages=session.messages,
+            tools=[],
+            max_tokens=max_tokens,
+            thinking=thinking,
+            effort=effort,
+        )
+        blocks, _calls, stop_reason, usage, failure = self._collect(request, sink, cancel)
+        if failure is not None:
+            sink.notice(f"步数上限后的收口失败：{failure}")
+            summary.stop_reason = "max_iterations"
+            return
+        summary.usage.add(usage)
+        sink.usage(usage)
+        if cancel.is_set():
+            summary.interrupted = True
+            summary.stop_reason = "max_iterations"
+            return
+        # Closing call is text-only: drop any tool_use the model still emitted.
+        closing = [block for block in blocks if block.type != "tool_use"]
+        if not any(block.type == "text" and block.text.strip() for block in closing):
+            closing.append(Block.text_block("本轮步数已用尽，请再发一条消息继续。"))
+        session.messages.append(Message(role="assistant", blocks=closing))
+        self._checkpoint(session)
+        summary.stop_reason = "max_iterations" if stop_reason == "end_turn" else stop_reason
 
     # -- internals ---------------------------------------------------------
 
