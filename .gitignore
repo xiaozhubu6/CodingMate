@@ -42,3 +42,10 @@ secrets.json
 
 # 设计过程稿，不进入产品仓库
 design/
+
+# 文档、测试和 Agent 说明只留本地，不进 GitHub
+docs/
+tests/
+AGENTS.md
+CLAUDE.md
+GEMINI.md

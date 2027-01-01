@@ -11,7 +11,7 @@
 - **会话管理**：JSONL 本地落盘、搜索、分支（fork/rewind）、导出 Markdown、JSONL 共享包导入导出。
 - **模型接入**：单一 OpenAI 兼容协议（任意网关）、token 预检、指数退避重试、fallback 模型链、成本统计。
 
-能力完备度与已知限制见 [PARITY.md](PARITY.md)，基础设计文档见 [docs/basic/](docs/basic/)。
+能力完备度与已知限制见 [PARITY.md](PARITY.md)。
 
 ## 安装（开发）
 
@@ -89,14 +89,6 @@ open -a CodingMate
 
 更细的前置条件、脚本步骤与 Gatekeeper 说明见 [packaging/README.md](packaging/README.md)。
 
-## 测试
-
-```bash
-.venv/bin/python -m pytest -q
-# 前端单测
-cd web && npm run test
-```
-
 ## 架构概览
 
 ```
@@ -118,6 +110,5 @@ engine / tools / security / providers / app.ops（分层，不感知 UI 形态�
 | `src/codingagent/tools/` | 注册给模型的工具，统一在 `registry.py` 装配 |
 | `src/codingagent/security/` | 权限策略、沙箱、路径作用域、审批令牌、脱敏 |
 | `src/codingagent/providers/` | OpenAI 兼容 Provider、缓存、预检、重试 |
-| `tests/` | pytest 测试，按 `test_<模块>` 对应源码 |
 
-前端源码在 `web/`，构建产物由后端同源托管。接口契约与前端约束见 [docs/basic/frontend-guidelines.md](docs/basic/frontend-guidelines.md)。
+前端源码在 `web/`，构建产物由后端同源托管。
